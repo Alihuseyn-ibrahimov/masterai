@@ -137,7 +137,7 @@ def test_create_writes_new_drafts_and_skips_duplicates():
         return [_q("Funksiya  NƏDİR?"), _q("return nə edir?"), _q("return nə edir?")]
 
     batch = DraftService(notion, CONFIG, generate=generate).create(DraftRequest(PAGE, 9, 5))
-    assert seen["count"] == 5 and seen["subject"] == "informatika" and "def kv" in seen["text"]
+    assert seen["count"] == 5 and seen["subject"] == "ai_muhendisliyi" and "def kv" in seen["text"]
     assert [d.question.question for d in batch.drafts] == ["return nə edir?"]
     assert batch.duplicates == 2 and batch.title == "Dərs 9 · Funksiyalar"
     assert len(notion.created) == 1

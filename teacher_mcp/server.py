@@ -33,6 +33,7 @@ DEFAULT_API = "https://masterai.prdostu.com"
 SUBJECTS = {
     "mentiq": "Məntiq", "informatika": "İnformatika", "dunyagorusu": "Dünyagörüşü",
     "azerbaycan_dili": "Azərbaycan dili", "qanunvericilik": "Qanunvericilik", "xarici_dil": "Xarici dil",
+    "ai_muhendisliyi": "AI mühəndisliyi",
 }
 MAX_TRANSCRIPT_CHARS = 20_000
 
@@ -126,7 +127,7 @@ def build_server(client: MasterAIClient) -> FastMCP:
     def quiz_from_lesson(lesson_id: int, subject: str, question_count: int = 10, make_summary: bool = True) -> dict:
         """Dərs mətnindən sual bankı (və konspekt) hazırlatdırır. Fon işidir: bir neçə dəqiqədən
         sonra list_question_banks ilə yoxla. subject: mentiq, informatika, dunyagorusu,
-        azerbaycan_dili, qanunvericilik, xarici_dil."""
+        azerbaycan_dili, qanunvericilik, xarici_dil, ai_muhendisliyi."""
         if subject not in SUBJECTS:
             raise MasterAIError(f"Naməlum fənn: {subject}. Mümkün: {', '.join(SUBJECTS)}")
         lesson = client.call("POST", f"/live/lessons/{lesson_id}/question-set", json={

@@ -33,6 +33,7 @@ SUBJECTS = (
     "azerbaycan_dili",
     "qanunvericilik",
     "xarici_dil",
+    "ai_muhendisliyi",
 )
 
 
@@ -604,6 +605,12 @@ class QuestionSetStore:
                 "error, created_by, created_at, course_id, profile, bank_kind, difficulty_mix FROM question_sets ORDER BY created_at DESC"
             )
             return [dict(row) for row in cur.fetchall()]
+
+    def set_subject(self, question_set_id: int, subject: str) -> None:
+        """Notion sinxronu bankın fənni dəyişibsə onu düzəldir."""
+        with self._lock:
+            self._conn.execute("UPDATE question_sets SET subject = ? WHERE id = ?", (subject, question_set_id))
+            self._conn.commit()
 
     def set_material_location(self, question_set_id: int, location: str) -> None:
         """Notion sinxronu əl ilə idxal olunmuş banka dərsin sabit ünvanını yazır."""

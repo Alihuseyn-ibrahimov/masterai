@@ -42,6 +42,11 @@ _NOTES = {
         "onların tətbiqini yoxlasın; hesablama yalnız materialın mövzusuna "
         "aiddirsə ola bilər.\n"
     ),
+    "ai_muhendisliyi": (
+        "Fən: AI mühəndisliyi. Suallar materialdakı anlayışları, kod nümunələrini "
+        "(Python, API, workflow, model çağırışı) və onların nəticəsini yoxlasın; "
+        "hesablama yalnız materialın mövzusuna aiddirsə ola bilər.\n"
+    ),
     "mentiq": (
         "Fənn: Məntiq. Suallar məntiqi nəticə, ardıcıllıq və mühakimə "
         "bacarığını yoxlasın, materialdakı məzmuna əsaslansın.\n"

@@ -2556,8 +2556,11 @@ def sync_notion_questions(
                     profile=_course_profile(users, user["course_id"]),
                 )
                 question_sets.mark_ready(bank["id"])
-            elif bank["material_location"] != location:
-                question_sets.set_material_location(bank["id"], location)
+            else:
+                if bank["material_location"] != location:
+                    question_sets.set_material_location(bank["id"], location)
+                if bank["subject"] != config.subject:
+                    question_sets.set_subject(bank["id"], config.subject)
             claimed.add(bank["id"])
             created, updated, deleted = _apply_imported_questions(
                 question_sets, bank["id"], group.questions, prune=True
@@ -4621,7 +4624,7 @@ async def create_session_followup(
 
     title = f"Səhvlər üzərində iş · {source['title'] if source else 'quiz'}"[:120]
     question_set = question_sets.create(
-        subject=source["subject"] if source else "informatika", title=title, material_kind="followup",
+        subject=source["subject"] if source else "ai_muhendisliyi", title=title, material_kind="followup",
         material_location=f"session:{session_id}", created_by=user["id"], course_id=user["course_id"],
     )
     for q in picked:
