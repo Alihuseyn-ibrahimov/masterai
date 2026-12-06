@@ -66,10 +66,14 @@ class QuizService:
         except MasterAIError as exc:
             raise BotError(f"Siniflər oxunmadı: {exc}") from None
         groups = [c for c in chats if c.get("kind") == "group"]
-        wanted = self.chat_name.casefold()
-        for chat in groups:
-            if (chat.get("name") or "").casefold() == wanted:
-                return chat
+        # Ad dəqiq olmaya bilər («AIE - Afina », sonunda boşluq): əvvəl tam ad,
+        # sonra adın içində keçən YEGANƏ sinif. İki sinif uyğun gəlsə, təxmin edilmir.
+        wanted = " ".join(self.chat_name.split()).casefold()
+        names = {c["id"]: " ".join((c.get("name") or "").split()).casefold() for c in groups}
+        exact = [c for c in groups if names[c["id"]] == wanted]
+        partial = [c for c in groups if wanted and wanted in names[c["id"]]]
+        if exact or len(partial) == 1:
+            return (exact or partial)[0]
         names = ", ".join(c.get("name") or "?" for c in groups) or "heç biri"
         raise BotError(f"«{self.chat_name}» sinfi tapılmadı. Hesabın sinifləri: {names}. "
                        f"Adı .env-də TELEGRAM_QUIZ_CHAT ilə dəyiş.")

@@ -274,3 +274,15 @@ def test_telegram_api_calls_and_hides_token():
 def test_logging_never_prints_request_urls_with_token():
     configure_logging()
     assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+
+
+def test_chat_found_by_part_of_name(env):
+    env["service"].chat_name = "afina"
+    store = app.dependency_overrides[get_chat_store]()
+    store._conn.execute("UPDATE chats SET name = 'AIE - Afina ' WHERE id = ?", (env["chat"]["id"],))
+    store._conn.commit()
+    assert env["service"].find_chat()["id"] == env["chat"]["id"]
+    other = store.create(kind="group", created_by=1, name="Afina 2")
+    store.add_member(other["id"], 1)
+    with pytest.raises(BotError, match="tapılmadı"):
+        env["service"].find_chat()
