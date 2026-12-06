@@ -83,7 +83,7 @@ class NotionClient:
         if resp.status_code == 401:
             raise NotionError("Notion tokeni yanlışdır (401)")
         if resp.status_code == 404:
-            raise NotionError("Baza tapılmadı: bazanı Notion-da integration ilə paylaşın (404)")
+            raise NotionError("Notion-da tapılmadı: səhifəni/bazanı MasterAI integration ilə paylaşın (404)")
         if resp.status_code >= 400:
             raise NotionError(f"Notion xətası {resp.status_code}: {resp.text[:200]}")
         return resp.json()
@@ -122,6 +122,36 @@ class NotionClient:
                     raise
                 resolved = fallback
         return rows
+
+    # ---- AI qaralamaları üçün (Telegram botu, 2026-12-06) -------------
+    # Bunlar integration-dan «Read» ilə yanaşı «Insert/Update content»
+    # imkanı tələb edir; yalnız oxuma icazəsində Notion 403 qaytarır.
+
+    def page(self, page_id: str) -> dict:
+        return self._request("GET", f"/pages/{page_id}")
+
+    def children(self, block_id: str) -> list[dict]:
+        """Blokun BÜTÜN birbaşa övladları (100-lük səhifələrlə)."""
+        blocks: list[dict] = []
+        cursor: str | None = None
+        while True:
+            params: dict = {"page_size": 100}
+            if cursor:
+                params["start_cursor"] = cursor
+            page = self._request("GET", f"/blocks/{block_id}/children", params=params)
+            blocks.extend(page.get("results") or [])
+            if not page.get("has_more"):
+                return blocks
+            cursor = page.get("next_cursor")
+
+    def create_row(self, data_source_id: str, properties: dict) -> dict:
+        return self._request("POST", "/pages", json={
+            "parent": {"type": "data_source_id", "data_source_id": data_source_id},
+            "properties": properties,
+        })
+
+    def update_row(self, page_id: str, properties: dict) -> dict:
+        return self._request("PATCH", f"/pages/{page_id}", json={"properties": properties})
 
     def close(self) -> None:
         self._http.close()
