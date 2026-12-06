@@ -38,6 +38,7 @@ class Result:
     text: str
     flagged: list[dict]
     group_text: str
+    has_mistakes: bool = False  # «Səhvlərdən ev tapşırığı» düyməsi yalnız səhv olanda
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,23 @@ class QuizService:
         extra = format_insights(insights)
         return Result(text=f"{text}\n\n{extra}" if extra else text,
                       flagged=(insights or {}).get("flagged") or [],
-                      group_text=format_group_summary(title, report))
+                      group_text=format_group_summary(title, report),
+                      has_mistakes=any(t["correct"] < t["answers"] for t in (insights or {}).get("topics") or []))
+
+    def followup(self, session_id: int, count: int = 10, due_days: int = 3) -> str:
+        """Quizdəki səhvlərdən sinfə ev tapşırığı; müəllimə gedən mətn."""
+        try:
+            data = self.client.call("POST", f"/live/sessions/{session_id}/followup",
+                                    json={"question_count": count, "due_days": due_days})
+        except MasterAIError as exc:
+            raise BotError(f"Ev tapşırığı verilmədi: {exc}") from None
+        extra = data["question_count"] - min(data["missed_count"], data["question_count"])
+        parts = f"{data['question_count'] - extra} səhv olunan sual"
+        if extra:
+            parts += f" + eyni mövzulardan {extra} yeni sual"
+        day = ".".join(reversed(data["due_date"].split("-")))
+        return (f"Ev tapşırığı verildi: «{data['title']}» ({parts}), son tarix {day}. "
+                "Sinif çatına bildiriş düşdü; nəticəni saytda Hesabatlar → Ev tapşırıqlarında görərsən.")
 
     # ---- tələbə hesabları -------------------------------------------
 

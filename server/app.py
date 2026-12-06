@@ -128,6 +128,8 @@ from .adaptive_quiz import build_adaptive_quiz
 from .progress_stats import attendance_stats, attendance_stats_for_users, subject_percent, weekly_percent
 from .topic_stats import split_strong_weak, topic_stats_for_student
 from .models import (
+    FollowupRequest,
+    FollowupResult,
     CumulativeQuizRequest,
     CumulativeQuizResult,
     ImportQuestionsRequest,
@@ -269,6 +271,7 @@ from .models import (
 )
 from .question_set_store import SUBJECTS, QuestionSetStore
 from .cumulative_quiz import question_key, select_cumulative
+from .followup import MIN_QUESTIONS as MIN_FOLLOWUP_QUESTIONS, select_followup
 from .session_insights import session_insights
 from .question_store import QuestionStore
 from .quiz_attempt_store import QuizAttemptStore
@@ -4579,6 +4582,65 @@ def get_live_session_insights(
         live_sessions.list_answers_for_session(session_id),
     )
     return LiveSessionInsights(session_id=session_id, **insights)
+
+
+@app.post("/live/sessions/{session_id}/followup", response_model=FollowupResult, status_code=201)
+async def create_session_followup(
+    session_id: int,
+    body: FollowupRequest,
+    user: dict = Depends(get_current_teacher),
+    live_sessions: LiveSessionStore = Depends(get_live_session_store),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    chats: ChatStore = Depends(get_chat_store),
+    homework: HomeworkStore = Depends(get_homework_store),
+    messages: MessageStore = Depends(get_message_store),
+    manager: ConnectionManager = Depends(get_connection_manager),
+) -> FollowupResult:
+    """Bitmiş quizin səhv cavablanmış suallarından + həmin mövzuların quizdə
+    olmayan suallarından yeni bank → sinfə ev tapşırığı."""
+    session = live_sessions.get(session_id)
+    if session is None or not _same_course(_session_course_id(session, chats, question_sets), user):
+        raise HTTPException(status_code=404, detail="Sessiya tapılmadı")
+    if session["status"] != "finished":
+        raise HTTPException(status_code=400, detail="Sessiya hələ bitməyib")
+    chat_id = session.get("chat_id")
+    if not chat_id:
+        raise HTTPException(status_code=400, detail="Sessiya heç bir sinfə bağlı deyil")
+    if user["id"] not in chats.list_member_ids(chat_id):
+        raise HTTPException(status_code=403, detail="Bu çatın üzvü deyilsiniz")
+    source = question_sets.get(session["question_set_id"])
+    pool = [q for qs in question_sets.list_all()
+            if qs["material_kind"] == "import" and qs["status"] == "ready" and _same_course(qs.get("course_id"), user)
+            for q in question_sets.list_questions(qs["id"])]
+    picked, missed = select_followup(
+        question_sets.list_questions(session["question_set_id"]),
+        live_sessions.list_answers_for_session(session_id), pool, body.question_count,
+    )
+    if len(picked) < MIN_FOLLOWUP_QUESTIONS:
+        raise HTTPException(status_code=400, detail="Səhv cavab azdır: ev tapşırığı üçün ən az 3 sual lazımdır")
+
+    title = f"Səhvlər üzərində iş · {source['title'] if source else 'quiz'}"[:120]
+    question_set = question_sets.create(
+        subject=source["subject"] if source else "informatika", title=title, material_kind="followup",
+        material_location=f"session:{session_id}", created_by=user["id"], course_id=user["course_id"],
+    )
+    for q in picked:
+        question_sets.add_question(
+            question_set["id"],
+            MCQQuestion(question=q["question"], options=q["options"], correct_index=q["correct_index"],
+                        explanation=q["explanation"], difficulty=q["difficulty"], topic=q["topic"]),
+            external_id=question_key(q),
+        )
+    question_sets.mark_ready(question_set["id"])
+    due = (datetime.now(timezone.utc).date() + timedelta(days=body.due_days)).isoformat()
+    assignment = homework.create_assignment(chat_id, question_set["id"], due, created_by=user["id"])
+    await _announce_in_chat(
+        messages, manager, chat_id,
+        f"Quizdəki səhvlərdən ev tapşırığı: {len(picked)} sual, son tarix {_az_date(due)}. "
+        "Həll etmək üçün: Tapşırıqlar. Öz zəif yerlərin üçün: Profil → «Zəif yerlərimi məşq et».",
+    )
+    return FollowupResult(assignment_id=assignment["id"], question_set_id=question_set["id"], title=title,
+                          question_count=len(picked), missed_count=missed, due_date=due)
 
 
 # ==== Ev təkrarı rejimi (Faza 2) ====================================

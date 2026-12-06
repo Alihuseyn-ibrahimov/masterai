@@ -7,12 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.app import (
-    app, get_chat_join_request_store, get_chat_store, get_live_session_store, get_notion_client_factory, get_notion_config,
+    app, get_chat_join_request_store, get_chat_store, get_homework_store, get_live_session_store, get_notion_client_factory, get_notion_config,
     get_question_set_store, get_token_secret, get_user_store,
 )
 from server.auth import hash_password
 from server.chat_join_request_store import ChatJoinRequestStore
 from server.chat_store import ChatStore
+from server.homework_store import HomeworkStore
 from server.live_session_store import LiveSessionStore
 from server.notion_sync import NotionClient, NotionConfig
 from server.question_set_store import QuestionSetStore
@@ -78,13 +79,14 @@ def env():
     users, chats, banks, sessions = UserStore(":memory:"), ChatStore(":memory:"), QuestionSetStore(":memory:"), \
         LiveSessionStore(":memory:")
     requests = ChatJoinRequestStore(":memory:")
+    homework = HomeworkStore(":memory:")
     pages = [_page(f"q2-{i:02d}", lesson=2) for i in range(1, 9)] + \
             [_page(f"q3-{i:02d}", lesson=3) for i in range(1, 13)] + \
             [_page("q4-01", lesson=4, status="Qaralama")]
     for dep, value in {
         get_user_store: users, get_chat_store: chats, get_question_set_store: banks,
         get_live_session_store: sessions, get_token_secret: _SECRET,
-        get_chat_join_request_store: requests,
+        get_chat_join_request_store: requests, get_homework_store: homework,
         get_notion_config: NotionConfig("tok", _SOURCE, "informatika"),
         get_notion_client_factory: lambda token: NotionClient(token, transport=_transport(pages, page_size=100)),
     }.items():
@@ -99,7 +101,7 @@ def env():
     client = BotClient("http://testserver", email="mentor@x.az", password="sirr-12345", http=http)
     service = QuizService(client, chat_name="afina", site_url=_SITE)
     yield {"service": service, "chat": chat, "sessions": sessions, "banks": banks, "client": client,
-           "users": users, "chats": chats, "requests": requests}
+           "users": users, "chats": chats, "requests": requests, "homework": homework}
     app.dependency_overrides.clear()
 
 
@@ -488,3 +490,36 @@ def test_insights_show_guest_count():
         {"display_name": "A", "user_id": 5, "weak_topics": []},
         {"display_name": "B", "user_id": None, "weak_topics": []}]})
     assert text.startswith("Hesabla: 1, qonaq (PIN, nəticəsi yadda qalmır): 1")
+
+
+# ---- səhvlərdən ev tapşırığı (bənd 5) ------------------------------------
+
+
+def test_followup_button_creates_homework_from_mistakes(env, tmp_path):
+    bot = _bot(env, tmp_path, [_msg(1, "3-cü dərs, 5 sual")])
+    bot.poll_once()
+    sid = int(next(iter(bot.state.watches)))
+    launch = type("L", (), {"session_id": sid})
+    _finish_with_answers(env, launch, [("Aysel", [False, False, True, True, True]),
+                                       ("Murad", [False, True, True, True, False])])
+    bot.poll_once()
+    i = next(i for i, b in enumerate(bot.telegram.buttons) if b and b[0][0][1].startswith("hw:"))
+    assert "ev tapşırığı verimmi" in bot.telegram.sent[i][1]
+
+    bot.handle_update(_callback(9, f"hw:{sid}"))
+    assert bot.telegram.answered[-1] == ("cb9", "Verildi")
+    text = bot.telegram.sent[-1][1]
+    assert text.startswith("Ev tapşırığı verildi") and "3 səhv olunan sual" in text
+    (assignment,) = env["homework"].list_assignments_for_chat(env["chat"]["id"])
+    bank = env["banks"].get(assignment["question_set_id"])
+    assert bank["material_kind"] == "followup"
+    questions = env["banks"].list_questions(bank["id"])
+    assert len(questions) >= 3 and len({q["external_id"] for q in questions}) == len(questions)
+
+
+def test_followup_refuses_when_no_mistakes(env, tmp_path):
+    launch = env["service"].launch(QuizRequest((3,), None, 3))
+    _finish_with_answers(env, launch, [("Aysel", [True, True, True])])
+    assert not env["service"].result(launch.session_id, launch.title).has_mistakes
+    with pytest.raises(BotError, match="ən az 3 sual"):
+        env["service"].followup(launch.session_id)

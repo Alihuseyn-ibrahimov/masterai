@@ -70,3 +70,10 @@ banka buraxmır, yəni quizə yalnız təsdiqlənən düşür.
 Tələb: integration-da «Insert content» və «Update content» imkanı, dərs səhifəsi integration ilə
 paylaşılmış olmalıdır (yoxsa 404). `NOTION_TOKEN` yoxdursa bot bunu deyir. LLM açarları backend-in
 `.env`-indən gəlir (bot eyni `EnvironmentFile`-ı işlədir).
+
+## Səhvlərdən ev tapşırığı
+
+Quiz bitəndə, səhv cavab varsa, bot «Ev tapşırığı ver» düyməsi göndərir. Basanda server
+(`POST /live/sessions/{id}/followup`) səhv olunan sualları + eyni mövzuların quizdə olmayan suallarını
+(10 sual) yeni banka yığır və sinfə 3 günlük ev tapşırığı kimi verir; sinif çatına bildiriş düşür.
+Hər tələbənin öz zəif yerləri üçün saytda «Zəif yerlərimi məşq et» (adaptiv test) artıq var.
