@@ -9,16 +9,19 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from server.notion_sync import NotionClient, notion_config
-from telegram_bot.drafts import DraftError, DraftService, format_draft, parse_draft_request
+from telegram_bot.drafts import DraftError, DraftService, format_draft, page_text, page_title, parse_draft_request
 from telegram_bot.parse import parse_request
 from telegram_bot.reminders import format_group_reminder, format_reminder, parse_schedule, upcoming
-from telegram_bot.service import BotClient, BotError, QuizService, format_flag, format_lessons
+from telegram_bot.service import (
+    BotClient, BotError, QuizService, format_flag, format_lessons, format_material_preview,
+)
 from telegram_bot.telegram_api import TelegramAPI, TelegramError
 
 logger = logging.getLogger("masterai.bot")
@@ -27,6 +30,8 @@ DEFAULT_API = "http://127.0.0.1:8110"  # bot backend ilə eyni maşındadır
 DEFAULT_SITE = "https://masterai.prdostu.com"
 WATCH_EVERY_SECONDS = 60
 WATCH_GIVE_UP_SECONDS = 6 * 3600
+MATERIAL_GIVE_UP_SECONDS = 2 * 3600
+_MATERIAL_WORDS = re.compile(r"konspekt|kart|flashcard", re.I)
 MAX_FLAGS = 5  # bir quizdən ən çox bu qədər «yoxla» mesajı  # açılıb başladılmayan sessiyanı sonsuz izləmə
 
 HELP = (
@@ -39,7 +44,8 @@ HELP = (
     "Defolt 12 sual.\n\n"
     "AI sual qaralaması üçün Notion dərs səhifəsinin linkini göndər:\n"
     "• <link> 9-cu dərs, 10 sual\n"
-    "Suallar Notion-a «Qaralama» kimi yazılır, hər birini «Təsdiq» / «Arxiv» ilə yoxlayırsan.\n\n"
+    "Suallar Notion-a «Qaralama» kimi yazılır, hər birini «Təsdiq» / «Arxiv» ilə yoxlayırsan.\n"
+    "Konspekt + flashcard üçün: <link> 9-cu dərs konspekt\n\n"
     "/dersler - Notion-da hansı dərslərin sualı var\n"
     "/devet - tələbələr üçün qeydiyyat linki\n"
     "/istekler - təsdiq gözləyən tələbələr\n"
@@ -100,6 +106,8 @@ class State:
     notified: dict[str, str] = field(default_factory=dict)
     # Xatırladılmış dərslər: açar → epoch (iki gündən köhnələri silinir).
     reminded: dict[str, float] = field(default_factory=dict)
+    # bank_id (str) → {"chat", "title", "stage": summary|cards|review, "since"}: konspekt + kart işləri.
+    materials: dict[str, dict] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | None) -> "State":
@@ -107,7 +115,8 @@ class State:
             try:
                 raw = json.loads(path.read_text("utf-8"))
                 return cls(raw.get("offset"), raw.get("watches") or {}, raw.get("last"),
-                           raw.get("notified") or {}, raw.get("reminded") or {})
+                           raw.get("notified") or {}, raw.get("reminded") or {},
+                           raw.get("materials") or {})
             except (ValueError, OSError):
                 logger.warning("bot state oxunmadı, sıfırdan başlayır")
         return cls()
@@ -116,7 +125,8 @@ class State:
         if path:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"offset": self.offset, "watches": self.watches, "last": self.last,
-                                      "notified": self.notified, "reminded": self.reminded}), "utf-8")
+                                      "notified": self.notified, "reminded": self.reminded,
+                                      "materials": self.materials}), "utf-8")
             tmp.replace(path)
 
 
@@ -179,6 +189,8 @@ class Bot:
             return ""
         draft_request = parse_draft_request(text)
         if draft_request is not None:
+            if _MATERIAL_WORDS.search(text):
+                return self._start_material(chat_id, draft_request)
             return self._make_drafts(chat_id, draft_request)
         request = parse_request(text.removeprefix("/quiz"))
         if request is None:
@@ -189,6 +201,56 @@ class Bot:
         self.state.last = {"session_id": launch.session_id, "title": launch.title}
         self.state.save(self.config.state_path)
         return self.service.format_launch(launch)
+
+    def _start_material(self, chat_id: int, request) -> str:
+        if self.drafts is None:
+            return "Notion söndürülüb: serverin .env-ində NOTION_TOKEN və NOTION_QUIZ_DATA_SOURCE_ID yoxdur."
+        if request.lesson is None:
+            return "Dərs nömrəsini də yaz, məsələn: «<link> 9-cu dərs konspekt»."
+        try:
+            title = page_title(self.drafts.notion.page(request.page_id)) or "Notion səhifəsi"
+            text = page_text(self.drafts.notion, request.page_id)
+        except Exception as exc:  # NotionError və şəbəkə
+            return f"Səhifə oxunmadı: {exc}"
+        if len(text.strip()) < 300:
+            return f"«{title}» səhifəsində mətn çox azdır, konspekt çıxmaz."
+        name = title if re.match(rf"d[əe]rs\s*{request.lesson}\b", title, re.I) else f"Dərs {request.lesson} · {title}"
+        bank_id = self.service.start_material(name, text, self.drafts.config.subject)
+        self.state.materials[str(bank_id)] = {"chat": chat_id, "title": name, "stage": "summary",
+                                              "since": self.clock()}
+        self.state.save(self.config.state_path)
+        return f"«{name}»: AI konspekt və flashcard hazırlayır (bir neçə dəqiqə). Hazır olanda yazacağam."
+
+    def check_materials(self, now: float) -> None:
+        changed = False
+        for key, job in list(self.state.materials.items()):
+            if job["stage"] == "review":
+                continue
+            bank_id = int(key)
+            try:
+                if job["stage"] == "summary":
+                    summary = self.service.summary(bank_id)
+                    status = (summary or {}).get("status")
+                    if status in ("ready", "failed"):
+                        self.service.start_cards(bank_id)
+                        job["stage"] = "cards"
+                        changed = True
+                elif job["stage"] == "cards":
+                    cards = self.service.cards(bank_id)
+                    if cards.get("status") in ("ready", "failed"):
+                        preview = format_material_preview(job["title"], self.service.summary(bank_id), cards)
+                        self._send_safe(job["chat"], preview,
+                                        [[("Sinfə dərc et", f"pub:{bank_id}"), ("Hələ yox", f"nopub:{bank_id}")]])
+                        job["stage"] = "review"
+                        changed = True
+            except BotError as exc:
+                logger.warning("material %s: %s", key, exc)
+            if job["stage"] != "review" and now - job["since"] > MATERIAL_GIVE_UP_SECONDS:
+                self._send_safe(job["chat"], f"«{job['title']}»: konspekt/kart 2 saatda hazır olmadı, saytda yoxla.")
+                del self.state.materials[key]
+                changed = True
+        if changed:
+            self.state.save(self.config.state_path)
 
     def _make_drafts(self, chat_id: int, request) -> str:
         if self.drafts is None:
@@ -246,6 +308,21 @@ class Bot:
                 answer = str(exc)
             if answer:
                 self._send_safe(chat_id, answer)
+            return
+        if action in ("pub", "nopub"):
+            self.state.materials.pop(key, None)
+            self.state.save(self.config.state_path)
+            try:
+                text = self.service.publish_material(int(key)) if action == "pub" else \
+                    "Dərc olunmadı. Saytda bankın «Xülasə» və «Kartlar» səhifəsindən sonra dərc edə bilərsən."
+            except (BotError, ValueError) as exc:
+                text = str(exc)
+            self._answer_safe(query["id"], "Oldu")
+            try:
+                self.telegram.clear_buttons(chat_id, message["message_id"])
+            except (TelegramError, KeyError):
+                pass
+            self._send_safe(chat_id, text)
             return
         if action == "hw":
             self._followup(query, chat_id, key)
@@ -380,6 +457,7 @@ class Bot:
         self._last_watch = now
         self.check_requests()
         self.check_reminders(now)
+        self.check_materials(now)
         changed = False
         for sid, watch in list(self.state.watches.items()):
             try:

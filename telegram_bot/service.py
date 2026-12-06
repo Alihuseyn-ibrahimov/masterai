@@ -161,6 +161,60 @@ class QuizService:
         except (BotError, MasterAIError):
             return []
 
+    # ---- konspekt + flashcard (Notion dərs səhifəsindən) ------------------
+
+    def start_material(self, title: str, text: str, subject: str) -> int:
+        """Mətndən sualsız bank (+ avtomatik konspekt). Bankın ID-si."""
+        try:
+            bank = self.client.call("POST", "/live/question-sets", data={
+                "subject": subject, "title": title[:120], "kind": "text", "text_content": text,
+                "skip_questions": "true", "make_summary": "true"})
+        except MasterAIError as exc:
+            raise BotError(f"Material yüklənmədi: {exc}") from None
+        return bank["id"]
+
+    def summary(self, bank_id: int) -> dict | None:
+        try:
+            return self.client.call("GET", f"/live/question-sets/{bank_id}/summary")
+        except MasterAIError as exc:
+            if str(exc).startswith("404"):
+                return None
+            raise BotError(f"Konspekt oxunmadı: {exc}") from None
+
+    def start_cards(self, bank_id: int, count: int = 15) -> None:
+        try:
+            self.client.call("POST", f"/live/question-sets/{bank_id}/flashcards", json={"count": count})
+        except MasterAIError as exc:
+            if not str(exc).startswith("409"):  # artıq hazırlanır
+                raise BotError(f"Kartlar başlamadı: {exc}") from None
+
+    def cards(self, bank_id: int) -> dict:
+        try:
+            return self.client.call("GET", f"/live/question-sets/{bank_id}/flashcards")
+        except MasterAIError as exc:
+            raise BotError(f"Kartlar oxunmadı: {exc}") from None
+
+    def publish_material(self, bank_id: int) -> str:
+        """Konspekt və kartları sinfə dərc edir (tutor da konspekti mənbə kimi görür)."""
+        chat = self.find_chat()
+        done = []
+        try:
+            summary = self.summary(bank_id)
+            if summary and summary.get("status") == "ready":
+                self.client.call("POST", f"/live/summaries/{summary['id']}/publish", json={"chat_id": chat["id"]})
+                done.append("konspekt")
+            cards = self.cards(bank_id)
+            if cards.get("items"):
+                self.client.call("POST", f"/live/question-sets/{bank_id}/flashcards/publish",
+                                 json={"chat_id": chat["id"]})
+                done.append(f"{len(cards['items'])} flashcard")
+        except MasterAIError as exc:
+            raise BotError(f"Dərc olunmadı: {exc}") from None
+        if not done:
+            raise BotError("Dərc ediləcək heç nə yoxdur (konspekt və kartlar alınmayıb).")
+        return (f"{' və '.join(done).capitalize()} «{chat.get('name', '').strip()}» sinfinə dərc olundu. "
+                "Tələbələr: Dərslər → Xülasələr / Kartlarım; AI tutor da konspekti mənbə kimi görür.")
+
     # ---- tələbə hesabları -------------------------------------------
 
     def invite_text(self) -> str:
@@ -337,4 +391,22 @@ def format_group_summary(title: str, report: dict) -> str:
     lines = [f"Quiz bitdi: {title}", f"{len(rankings)} nəfər qatıldı, sinfin ortalaması {avg}%.", ""]
     lines += [f"{medals[i]} {r['display_name']} - {r['score']}/{total}" for i, r in enumerate(rankings[:3])]
     lines += ["", "Hamıya təşəkkürlər, növbəti dərsdə görüşərik!"]
+    return "\n".join(lines)
+
+
+def format_material_preview(title: str, summary: dict | None, cards: dict) -> str:
+    lines = [f"«{title}» hazırdır."]
+    content = (summary or {}).get("content") if (summary or {}).get("status") == "ready" else None
+    if content:
+        lines.append(f"\nKonspekt: {content.get('title', '')}")
+        lines += [f"• {point}" for point in (content.get("key_points") or [])[:5]]
+    else:
+        lines.append("\nKonspekt alınmadı.")
+    items = cards.get("items") or []
+    if items:
+        lines.append(f"\nFlashcard: {len(items)} ədəd, məsələn:")
+        lines += [f"• {c['front']} → {c['back']}" for c in items[:3]]
+    else:
+        lines.append("\nFlashcard alınmadı.")
+    lines.append("\nSaytda redaktə edə bilərsən (Quiz yarat → bank). Dərc edimmi?")
     return "\n".join(lines)
