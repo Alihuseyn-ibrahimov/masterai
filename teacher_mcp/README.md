@@ -27,6 +27,7 @@ saytda edə bilmədiyiniz heç nəyi edə bilmir.
 | `bank_summary` | Konspekt |
 | `assign_homework` | Ev tapşırığı ver |
 | `import_questions` | Hazır MCQ-ləri (Notion) AI-sız banka yaz / yenilə |
+| `sync_notion` | Notion «Quiz sual bankı» → dərs bankları (serverdə `NOTION_TOKEN` lazımdır) |
 | `build_cumulative_quiz` | Əvvəlki dərslərin banklarından təkrar quiz |
 
 ## Quraşdırma

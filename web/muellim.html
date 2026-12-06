@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <!-- Brauzer nişanı. Olmasa brauzer /favicon.ico istəyir və hər
      səhifə yüklənişində 404 yaranır (render testində görüldü). -->
-<link rel="icon" href="assets/icon.svg?v=20261206a" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=20261206b" type="image/svg+xml">
 <!-- Görünüş seçimi ilk boyamadan ƏVVƏL tətbiq olunur.
      NİYƏ İNLİNE: modul kimi yüklənsə brauzer əvvəlcə işıqlı ekranı
      çəkər, sonra tündə keçər - hər keçiddə ağ sıçrayış olar.
@@ -20,9 +20,9 @@
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   } catch (e) { /* yaddaş bloklanıb - cihaz seçimi qalır */ }
 </script>
-<link rel="stylesheet" href="assets/css/tokens.css?v=20261206a">
-<link rel="stylesheet" href="assets/css/base.css?v=20261206a">
-<link rel="stylesheet" href="assets/css/components.css?v=20261206a">
+<link rel="stylesheet" href="assets/css/tokens.css?v=20261206b">
+<link rel="stylesheet" href="assets/css/base.css?v=20261206b">
+<link rel="stylesheet" href="assets/css/components.css?v=20261206b">
 </head>
 <body>
 <header id="appBar"></header>
@@ -177,6 +177,10 @@
       <div class="disclosure__body stack">
         <div class="notice notice--danger" id="cumError" role="alert" hidden></div>
         <div class="notice notice--success" id="cumOk" role="status" hidden></div>
+        <div class="row row--tight">
+          <button class="btn btn--secondary btn--sm" type="button" id="notionSyncBtn">Notion-dan yenilə</button>
+          <span class="text-sm text-muted">Notion «Quiz sual bankı»ndakı Hazır sualları dərs banklarına köçürür.</span>
+        </div>
         <form class="stack" id="cumForm">
           <p class="text-sm text-muted">
             Banklar yaranma sırası ilədir: ən aşağıdakı son dərs sayılır və sualların 40%-i ondan
@@ -227,7 +231,7 @@
   import { SUBJECTS } from './assets/js/subjects.js';
   import { mixError } from './assets/js/difficulty.js';
   import {
-    cumulativeBody, cumulativeSources, defaultTitle, orderedSelection, perSourceLine,
+    cumulativeBody, cumulativeSources, defaultTitle, notionSyncSummary, orderedSelection, perSourceLine,
   } from './assets/js/cumulative-quiz.js';
 
   const POLL_INTERVAL_MS = 10000;
@@ -610,6 +614,26 @@
     const cumBtn = document.getElementById('cumBtn');
     const cumError = document.getElementById('cumError');
     const cumOk = document.getElementById('cumOk');
+    const notionSyncBtn = document.getElementById('notionSyncBtn');
+    notionSyncBtn.addEventListener('click', async () => {
+      cumError.hidden = true;
+      cumOk.hidden = true;
+      notionSyncBtn.disabled = true;
+      notionSyncBtn.textContent = 'Yenilənir…';
+      try {
+        const result = await request('/live/notion/sync', { method: 'POST', body: {} });
+        cumOk.textContent = notionSyncSummary(result);
+        cumOk.hidden = false;
+        reload();
+      } catch (error) {
+        cumError.textContent = error.message || 'Xəta baş verdi.';
+        cumError.hidden = false;
+      } finally {
+        notionSyncBtn.disabled = false;
+        notionSyncBtn.textContent = 'Notion-dan yenilə';
+      }
+    });
+
     cumForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       cumError.hidden = true;

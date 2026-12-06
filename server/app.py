@@ -8,6 +8,7 @@ POST /chats/join-requests + təsdiq axını, WS /ws/chat/{id}) + AI quiz orkestr
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from functools import partial
 import json
@@ -95,6 +96,7 @@ from .attendance_qr import make_code, qr_svg, site_url, verify_code
 from .attendance_qr import seconds_left as qr_seconds_left
 from .egress import EgressConfig, egress_config, recording_filepath, start_recording, stop_recording, verify_webhook
 from .lesson_store import BOARD_SEQ_START, LessonStore
+from .notion_sync import NotionClient, NotionConfig, NotionError, bank_location, default_title, group_rows, notion_config
 from .video import LiveKitConfig, lesson_room, livekit_config, make_join_token
 from .chat_join_request_store import ChatJoinRequestStore
 from .chat_store import ChatStore
@@ -130,6 +132,9 @@ from .models import (
     CumulativeQuizResult,
     ImportQuestionsRequest,
     ImportQuestionsResult,
+    NotionSyncLesson,
+    NotionSyncRequest,
+    NotionSyncResult,
     WsTicketResponse,
     DifficultyStat,
     LessonAttendanceRow,
@@ -594,6 +599,16 @@ def get_payment_store() -> PaymentStore:
 def get_livekit_config() -> LiveKitConfig | None:
     """LiveKit açarları (testdə override olunur). `None` = video sönülüdür."""
     return livekit_config()
+
+
+def get_notion_config() -> NotionConfig | None:
+    """Notion açarları (testdə override olunur). `None` = sinxron sönülüdür."""
+    return notion_config()
+
+
+def get_notion_client_factory():
+    """Tokendən `NotionClient` quran funksiya - testdə saxta transportlu klient."""
+    return NotionClient
 
 
 def get_egress_config() -> EgressConfig | None:
@@ -2352,6 +2367,41 @@ def _mcq_from_imported(item) -> MCQQuestion:
     )
 
 
+def _apply_imported_questions(
+    question_sets: QuestionSetStore, question_set_id: int, items, *, prune: bool
+) -> tuple[int, int, int]:
+    """Hazır sualları banka yazır: yeni açar → əlavə, dəyişmiş → yenilə,
+    `prune` ilə siyahıda olmayan açarlı sual → sil. `(created, updated, deleted)`."""
+    existing = {
+        q["external_id"]: q for q in question_sets.list_questions(question_set_id) if q["external_id"]
+    }
+    created = updated = deleted = 0
+    for item in items:
+        mcq = _mcq_from_imported(item)
+        old = existing.get(item.external_id) if item.external_id else None
+        if old is None:
+            question_sets.add_question(question_set_id, mcq, external_id=item.external_id)
+            created += 1
+            continue
+        if (old["question"], old["options"], old["correct_index"], old["explanation"],
+                old["difficulty"], old["topic"]) == (mcq.question, mcq.options, mcq.correct_index,
+                                                     mcq.explanation, mcq.difficulty, mcq.topic):
+            continue
+        question_sets.update_question(
+            old["id"], question=mcq.question, options=mcq.options, correct_index=mcq.correct_index,
+            explanation=mcq.explanation, difficulty=mcq.difficulty, topic=mcq.topic,
+        )
+        updated += 1
+    if prune:
+        keep = {item.external_id for item in items if item.external_id}
+        for key, old in existing.items():
+            if key not in keep:
+                question_sets.delete_question(old["id"])
+                deleted += 1
+
+    return created, updated, deleted
+
+
 @app.post("/live/question-sets/import", response_model=ImportQuestionsResult)
 def import_questions(
     body: ImportQuestionsRequest,
@@ -2381,38 +2431,109 @@ def import_questions(
         )
         question_sets.mark_ready(question_set["id"])
 
-    existing = {
-        q["external_id"]: q for q in question_sets.list_questions(question_set["id"]) if q["external_id"]
-    }
-    created = updated = deleted = 0
-    for item in body.questions:
-        mcq = _mcq_from_imported(item)
-        old = existing.get(item.external_id) if item.external_id else None
-        if old is None:
-            question_sets.add_question(question_set["id"], mcq, external_id=item.external_id)
-            created += 1
-            continue
-        if (old["question"], old["options"], old["correct_index"], old["explanation"],
-                old["difficulty"], old["topic"]) == (mcq.question, mcq.options, mcq.correct_index,
-                                                     mcq.explanation, mcq.difficulty, mcq.topic):
-            continue
-        question_sets.update_question(
-            old["id"], question=mcq.question, options=mcq.options, correct_index=mcq.correct_index,
-            explanation=mcq.explanation, difficulty=mcq.difficulty, topic=mcq.topic,
-        )
-        updated += 1
-    if body.prune:
-        keep = {item.external_id for item in body.questions if item.external_id}
-        for key, old in existing.items():
-            if key not in keep:
-                question_sets.delete_question(old["id"])
-                deleted += 1
-
+    created, updated, deleted = _apply_imported_questions(
+        question_sets, question_set["id"], body.questions, prune=body.prune
+    )
     question_set = question_sets.get(question_set["id"])
     return ImportQuestionsResult(
         question_set=_question_set_info(question_set, question_sets.count_questions(question_set["id"])),
         created=created, updated=updated, deleted=deleted,
     )
+
+
+_notion_sync_lock = threading.Lock()
+
+
+def _find_notion_bank(
+    question_sets: QuestionSetStore, user: dict, location: str, keys: set[str], claimed: set[int]
+) -> dict | None:
+    """Dərsin bankı: əvvəl sabit ünvanla, tapılmasa açarları üst-üstə düşən
+    əl ilə idxal olunmuş bank (2026-12-06-da JSON ilə yüklənənlər) - ikinci
+    bank yaranmasın, statistika itməsin."""
+    candidates = [
+        qs for qs in question_sets.list_all()
+        if qs["material_kind"] == "import" and _same_course(qs.get("course_id"), user)
+        and qs["id"] not in claimed
+    ]
+    for qs in candidates:
+        if qs["material_location"] == location:
+            return qs
+    best, best_overlap = None, 0
+    for qs in candidates:
+        if qs["material_location"].startswith("notion:"):
+            continue  # başqa dərsin bankı
+        overlap = sum(1 for q in question_sets.list_questions(qs["id"]) if q["external_id"] in keys)
+        if overlap > best_overlap:
+            best, best_overlap = qs, overlap
+    return best
+
+
+@app.post("/live/notion/sync", response_model=NotionSyncResult)
+def sync_notion_questions(
+    body: NotionSyncRequest | None = None,
+    user: dict = Depends(get_current_teacher),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    users: UserStore = Depends(get_user_store),
+    config: NotionConfig | None = Depends(get_notion_config),
+    client_factory=Depends(get_notion_client_factory),
+) -> NotionSyncResult:
+    """Notion «Quiz sual bankı»nı oxuyur və hər dərsin bankını yeniləyir:
+    yeni sual əlavə, dəyişən yenilənir, Hazır olmayan/silinən sual bankdan
+    çıxır. Bank yoxdursa yaranır («Dərs N · mövzu»). AI çağırılmır."""
+    if config is None:
+        raise HTTPException(status_code=503, detail="Notion sinxronu qurulmayıb (NOTION_TOKEN)")
+    if config.subject not in SUBJECTS:
+        raise HTTPException(status_code=503, detail="NOTION_QUIZ_SUBJECT naməlum fənndir")
+    wanted = set(body.lessons) if body and body.lessons else None
+
+    client = client_factory(config.token)
+    try:
+        pages = client.query_all(config.data_source_id)
+    except NotionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        client.close()
+    parsed = group_rows(pages)
+
+    results: list[NotionSyncLesson] = []
+    empty: list[int] = []
+    claimed: set[int] = set()
+    with _notion_sync_lock:
+        for lesson, group in parsed.lessons.items():
+            if wanted is not None and lesson not in wanted:
+                continue
+            if not group.questions:
+                empty.append(lesson)
+                continue
+            location = bank_location(config.data_source_id, lesson)
+            keys = {q.external_id for q in group.questions}
+            bank = _find_notion_bank(question_sets, user, location, keys, claimed)
+            new_bank = bank is None
+            if new_bank:
+                bank = question_sets.create(
+                    subject=config.subject,
+                    title=default_title(lesson, group.questions),
+                    material_kind="import",
+                    material_location=location,
+                    created_by=user["id"],
+                    course_id=user["course_id"],
+                    profile=_course_profile(users, user["course_id"]),
+                )
+                question_sets.mark_ready(bank["id"])
+            elif bank["material_location"] != location:
+                question_sets.set_material_location(bank["id"], location)
+            claimed.add(bank["id"])
+            created, updated, deleted = _apply_imported_questions(
+                question_sets, bank["id"], group.questions, prune=True
+            )
+            bank = question_sets.get(bank["id"])
+            results.append(NotionSyncLesson(
+                lesson=lesson,
+                question_set=_question_set_info(bank, question_sets.count_questions(bank["id"])),
+                new_bank=new_bank, created=created, updated=updated, deleted=deleted,
+            ))
+    skipped = [s for s in parsed.skipped if wanted is None or s["lesson"] in wanted]
+    return NotionSyncResult(lessons=results, empty_lessons=empty, skipped=skipped)
 
 
 def _question_stats_by_key(

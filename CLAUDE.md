@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2768 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 436 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2790 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 439 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -698,6 +698,15 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
 - Veb: `muellim.html`-də «Əvvəlki dərslərdən təkrar quizi yığ» paneli. MCP:
   `import_questions`, `build_cumulative_quiz`.
 - **Məlum risk:** sessiyası olan bankda sual silmək `question_index`-ləri sürüşdürür (köhnə risk).
+- **Notion sinxronu (`POST /live/notion/sync`, `server/notion_sync.py`):** JSON əl ilə yüklənmir -
+  server bazanı Notion API ilə (`NOTION_TOKEN`, `NOTION_QUIZ_DATA_SOURCE_ID`, versiya `2025-09-03`)
+  özü oxuyur. Yalnız `Status = Hazır`; Qaralama/Arxiv bankdan silinir (prune). Bir dərs (`Dərs №`) =
+  bir bank, bankın ünvanı `material_location = notion:<id>#ders=N`; ünvanlı bank yoxdursa açarları
+  üst-üstə düşən əl ilə idxal olunmuş bank götürülür (ad saxlanır), o da yoxdursa «Dərs N · mövzu»
+  yaranır. Yalnız Qaralama olan dərsin bankına toxunulmur. Pozuq sətir `skipped`-ə düşür, sinxronu
+  dayandırmır. **Tələ:** Notion-a (MCP ilə) yazanda sətir əvvəlindəki adi boşluqlar itdi - `Kod`-da girinti
+  NBSP ilə yazılır, sinxron onu boşluğa çevirir. Veb: təkrar quiz panelində «Notion-dan yenilə».
+  MCP: `sync_notion`.
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 

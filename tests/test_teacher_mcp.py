@@ -59,7 +59,7 @@ def test_tools_are_registered():
     tools = asyncio.run(build_server(MasterAIClient("http://x", token="t")).list_tools())
     assert {t.name for t in tools} >= {"list_classes", "schedule_lesson", "quiz_from_lesson", "review_bank",
                                        "lesson_attendance", "assign_homework",
-                                       "import_questions", "build_cumulative_quiz"}
+                                       "import_questions", "build_cumulative_quiz", "sync_notion"}
 
 
 def test_login_and_list_classes(env):

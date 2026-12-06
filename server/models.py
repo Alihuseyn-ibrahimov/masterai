@@ -298,6 +298,34 @@ class ImportQuestionsResult(BaseModel):
     deleted: int
 
 
+class NotionSyncRequest(BaseModel):
+    """`POST /live/notion/sync`. `lessons` verilməsə BÜTÜN dərslər."""
+
+    lessons: list[int] | None = Field(default=None, max_length=100)
+
+
+class NotionSyncLesson(BaseModel):
+    lesson: int
+    question_set: QuestionSetInfo
+    new_bank: bool
+    created: int
+    updated: int
+    deleted: int
+
+
+class NotionSkippedRow(BaseModel):
+    key: str | None
+    lesson: int | None
+    error: str
+
+
+class NotionSyncResult(BaseModel):
+    lessons: list[NotionSyncLesson]
+    # Hazır sualı olmayan dərslər (hamısı Qaralama/Arxiv) - bankına toxunulmur.
+    empty_lessons: list[int]
+    skipped: list[NotionSkippedRow]
+
+
 class CumulativeQuizRequest(BaseModel):
     """`POST /live/question-sets/cumulative`: əvvəlki dərslərin banklarından
     yeni quiz bankı. `source_question_set_ids` DƏRS SIRASI ilədir -

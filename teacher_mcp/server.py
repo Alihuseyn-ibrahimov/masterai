@@ -200,6 +200,20 @@ def build_server(client: MasterAIClient) -> FastMCP:
                 "created": result["created"], "updated": result["updated"], "deleted": result["deleted"]}
 
     @mcp.tool()
+    def sync_notion(lessons: list[int] | None = None) -> dict:
+        """Notion «Quiz sual bankı»nı serverdə oxuyub hər dərsin bankını yeniləyir (yalnız Status=Hazır
+        sətirlər). lessons verilməsə bütün dərslər. Nəticə: dərs → bank ID-si və dəyişiklik sayı."""
+        result = client.call("POST", "/live/notion/sync", json={"lessons": lessons})
+        return {
+            "lessons": [{"lesson": l["lesson"], "question_set_id": l["question_set"]["id"],
+                         "title": l["question_set"]["title"], "questions": l["question_set"]["question_count"],
+                         "created": l["created"], "updated": l["updated"], "deleted": l["deleted"]}
+                        for l in result["lessons"]],
+            "empty_lessons": result["empty_lessons"],
+            "skipped": result["skipped"],
+        }
+
+    @mcp.tool()
     def build_cumulative_quiz(title: str, source_question_set_ids: list[int], question_count: int = 12,
                               recent_percent: int = 40, exclude_recent_quizzes: int = 2) -> dict:
         """Əvvəlki dərslərin banklarından təkrar quiz bankı yığır. source_question_set_ids DƏRS
