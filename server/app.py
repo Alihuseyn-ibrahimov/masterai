@@ -237,6 +237,9 @@ from .models import (
     LivePinLookup,
     LiveSessionInfo,
     LiveSessionReport,
+    LiveSessionInsights,
+    NotionStatusRequest,
+    NotionStatusResult,
     LoginRequest,
     MarkPaymentRequest,
     MaterialInfo,
@@ -266,6 +269,7 @@ from .models import (
 )
 from .question_set_store import SUBJECTS, QuestionSetStore
 from .cumulative_quiz import question_key, select_cumulative
+from .session_insights import session_insights
 from .question_store import QuestionStore
 from .quiz_attempt_store import QuizAttemptStore
 from .quiz_runner import (
@@ -2468,6 +2472,35 @@ def _find_notion_bank(
     return best
 
 
+@app.post("/live/notion/questions/{key}/status", response_model=NotionStatusResult)
+def set_notion_question_status(
+    key: str,
+    body: NotionStatusRequest,
+    user: dict = Depends(get_current_teacher),
+    config: NotionConfig | None = Depends(get_notion_config),
+    client_factory=Depends(get_notion_client_factory),
+) -> NotionStatusResult:
+    """Notion-dakı sualın statusunu dəyişir (məs. pis sual → «Arxiv»). Banka
+    növbəti sinxronda düşür. Sual «Açar» ilə tapılır: botun göstərdiyi açar."""
+    if config is None:
+        raise HTTPException(status_code=503, detail="Notion sinxronu qurulmayıb (NOTION_TOKEN)")
+    key = key.strip()
+    if not key or len(key) > 80:
+        raise HTTPException(status_code=400, detail="Açar boşdur")
+    client = client_factory(config.token)
+    try:
+        rows = client.find_by_key(config.data_source_id, key)
+        if not rows:
+            raise HTTPException(status_code=404, detail=f"Notion-da «{key}» açarlı sual yoxdur")
+        for row in rows:
+            client.set_status(row["id"], body.status)
+    except NotionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        client.close()
+    return NotionStatusResult(key=key, status=body.status, updated=len(rows))
+
+
 @app.post("/live/notion/sync", response_model=NotionSyncResult)
 def sync_notion_questions(
     body: NotionSyncRequest | None = None,
@@ -4521,6 +4554,31 @@ def get_live_session_report(
             session_id, session_store=live_sessions, question_set_store=question_sets
         )
     return LiveSessionReport(**report)
+
+
+@app.get("/live/sessions/{session_id}/insights", response_model=LiveSessionInsights)
+def get_live_session_insights(
+    session_id: int,
+    user: dict = Depends(get_current_teacher),
+    live_sessions: LiveSessionStore = Depends(get_live_session_store),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    chats: ChatStore = Depends(get_chat_store),
+) -> LiveSessionInsights:
+    """Bitmiş sessiyanın mövzu təhlili. Saxlanmış hesabatdan deyil, cavablardan
+    hər dəfə hesablanır: köhnə sessiyalar üçün də işləyir."""
+    session = live_sessions.get(session_id)
+    if session is None or not _same_course(
+        _session_course_id(session, chats, question_sets), user
+    ):
+        raise HTTPException(status_code=404, detail="Sessiya tapılmadı")
+    if session["status"] != "finished":
+        raise HTTPException(status_code=400, detail="Sessiya hələ bitməyib")
+    insights = session_insights(
+        question_sets.list_questions(session["question_set_id"]),
+        live_sessions.list_participants(session_id),
+        live_sessions.list_answers_for_session(session_id),
+    )
+    return LiveSessionInsights(session_id=session_id, **insights)
 
 
 # ==== Ev təkrarı rejimi (Faza 2) ====================================

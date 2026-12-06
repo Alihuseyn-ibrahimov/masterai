@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from telegram_bot.parse import parse_request
-from telegram_bot.service import BotClient, BotError, QuizService, format_lessons, format_report
+from telegram_bot.service import BotClient, BotError, QuizService, format_flag, format_lessons
 from telegram_bot.telegram_api import TelegramAPI, TelegramError
 
 logger = logging.getLogger("masterai.bot")
@@ -22,7 +22,8 @@ logger = logging.getLogger("masterai.bot")
 DEFAULT_API = "http://127.0.0.1:8110"  # bot backend ilə eyni maşındadır
 DEFAULT_SITE = "https://masterai.prdostu.com"
 WATCH_EVERY_SECONDS = 60
-WATCH_GIVE_UP_SECONDS = 6 * 3600  # açılıb başladılmayan sessiyanı sonsuz izləmə
+WATCH_GIVE_UP_SECONDS = 6 * 3600
+MAX_FLAGS = 5  # bir quizdən ən çox bu qədər «yoxla» mesajı  # açılıb başladılmayan sessiyanı sonsuz izləmə
 
 HELP = (
     "Quiz üçün yaz, məsələn:\n"
@@ -48,6 +49,8 @@ class BotConfig:
     email: str | None = None
     password: str | None = None
     state_path: Path | None = None
+    # Tələbə qrupu: quiz bitəndə ümumi faiz + ilk üçlük ora gedir (boşdursa getmir).
+    group_chat: int | None = None
 
     @classmethod
     def from_env(cls, env=os.environ) -> "BotConfig":
@@ -58,7 +61,9 @@ class BotConfig:
         raw_ids = env.get("TELEGRAM_ALLOWED_USER_IDS", "").split("#")[0]
         allowed = frozenset(int(x) for x in raw_ids.replace(" ", "").split(",") if x.lstrip("-").isdigit())
         state = env.get("TELEGRAM_BOT_STATE_PATH", "").strip()
-        return cls(token=token, allowed=allowed, api=env.get("MASTERAI_API") or DEFAULT_API,
+        raw_group = env.get("TELEGRAM_GROUP_CHAT_ID", "").split("#")[0].strip()
+        group = int(raw_group) if raw_group.lstrip("-").isdigit() else None
+        return cls(group_chat=group, token=token, allowed=allowed, api=env.get("MASTERAI_API") or DEFAULT_API,
                    site=(env.get("SITE_URL") or DEFAULT_SITE), chat_name=env.get("TELEGRAM_QUIZ_CHAT") or "Afina",
                    email=env.get("MASTERAI_EMAIL"), password=env.get("MASTERAI_PASSWORD"),
                    state_path=Path(state) if state else None)
@@ -99,11 +104,19 @@ class Bot:
     # ---- mesajlar ----------------------------------------------------
 
     def handle_update(self, update: dict) -> None:
+        if update.get("callback_query"):
+            self.handle_callback(update["callback_query"])
+            return
         message = update.get("message") or {}
         chat_id = (message.get("chat") or {}).get("id")
         user_id = (message.get("from") or {}).get("id")
         text = (message.get("text") or "").strip()
         if chat_id is None or user_id is None or not text:
+            return
+        if (message.get("chat") or {}).get("type") in ("group", "supergroup"):
+            # Qrupda bot yalnız elan edir; əmr qəbul etmir (ID-ni /id ilə deyir).
+            if text.split("@")[0] == "/id" and user_id in self.config.allowed:
+                self.telegram.send_message(chat_id, f"Bu qrupun ID-si: {chat_id}")
             return
         if user_id not in self.config.allowed:
             # ID-ni demək lazımdır: müəllim onu .env-ə yazacaq. Başqa heç nə yox.
@@ -111,7 +124,9 @@ class Bot:
             self.telegram.send_message(chat_id, f"Bu bot şəxsidir. Sənin Telegram ID-n: {user_id}")
             return
         try:
-            self.telegram.send_message(chat_id, self.reply(chat_id, text))
+            answer = self.reply(chat_id, text)
+            if answer:
+                self.telegram.send_message(chat_id, answer)
         except BotError as exc:
             self.telegram.send_message(chat_id, str(exc))
 
@@ -124,7 +139,12 @@ class Bot:
         if command in ("/dersler", "/ders"):
             return format_lessons(self.service.sync())
         if command in ("/netice", "/natice"):
-            return self._last_result()
+            if not self.state.last:
+                return "Hələ bot ilə quiz açılmayıb."
+            if not self._send_result(chat_id, self.state.last["session_id"], self.state.last["title"],
+                                     to_group=False):
+                return f"«{self.state.last['title']}» hələ bitməyib."
+            return ""
         request = parse_request(text.removeprefix("/quiz"))
         if request is None:
             return "Başa düşmədim.\n\n" + HELP
@@ -135,13 +155,57 @@ class Bot:
         self.state.save(self.config.state_path)
         return self.service.format_launch(launch)
 
-    def _last_result(self) -> str:
-        if not self.state.last:
-            return "Hələ bot ilə quiz açılmayıb."
-        report = self.service.report(self.state.last["session_id"])
-        if report is None:
-            return f"«{self.state.last['title']}» hələ bitməyib."
-        return format_report(self.state.last["title"], report)
+    def _send_result(self, chat_id: int, session_id: int, title: str, *, to_group: bool) -> bool:
+        """Nəticə + mentor təhlili + yoxlanmalı suallar (düymə ilə). Bitməyibsə False."""
+        result = self.service.result(session_id, title)
+        if result is None:
+            return False
+        self._send_safe(chat_id, result.text)
+        for flag in result.flagged[:MAX_FLAGS]:
+            buttons = [[("Arxiv et", f"arx:{flag['key']}"), ("Saxla", f"keep:{flag['key']}")]] if flag.get("key") else None
+            self._send_safe(chat_id, format_flag(flag), buttons)
+        if to_group and self.config.group_chat and result.group_text:
+            self._send_safe(self.config.group_chat, result.group_text)
+        return True
+
+    # ---- düymələr ----------------------------------------------------
+
+    def handle_callback(self, query: dict) -> None:
+        user_id = (query.get("from") or {}).get("id")
+        message = query.get("message") or {}
+        chat_id = (message.get("chat") or {}).get("id")
+        action, _, key = (query.get("data") or "").partition(":")
+        if user_id not in self.config.allowed or chat_id is None or not key:
+            self._answer_safe(query.get("id"), "")
+            return
+        if action == "keep":
+            self._answer_safe(query["id"], "Saxlanıldı")
+            reply = f"{key} saxlanıldı."
+        elif action == "arx":
+            try:
+                self.service.set_status(key, "Arxiv")
+            except BotError as exc:
+                self._answer_safe(query["id"], "Alınmadı")
+                self._send_safe(chat_id, str(exc))
+                return
+            self._answer_safe(query["id"], "Arxiv edildi")
+            reply = f"{key} Notion-da «Arxiv» edildi, növbəti quizdə olmayacaq."
+        else:
+            self._answer_safe(query.get("id"), "")
+            return
+        try:
+            self.telegram.clear_buttons(chat_id, message["message_id"])
+        except (TelegramError, KeyError):
+            pass
+        self._send_safe(chat_id, reply)
+
+    def _answer_safe(self, callback_id, text: str) -> None:
+        if callback_id is None:
+            return
+        try:
+            self.telegram.answer_callback(callback_id, text)
+        except TelegramError as exc:
+            logger.warning("callback cavablanmadı: %s", exc)
 
     # ---- izləmə ------------------------------------------------------
 
@@ -153,23 +217,24 @@ class Bot:
         changed = False
         for sid, watch in list(self.state.watches.items()):
             try:
-                report = self.service.report(int(sid))
+                done = self._send_result(watch["chat"], int(sid), watch["title"], to_group=True)
             except BotError as exc:
                 logger.warning("sessiya %s: %s", sid, exc)
-                report, give_up = None, True
+                done, give_up = False, True
             else:
                 give_up = now - watch["since"] > WATCH_GIVE_UP_SECONDS
-            if report is not None:
-                self._send_safe(watch["chat"], format_report(watch["title"], report))
-            if report is not None or give_up:
+            if done or give_up:
                 del self.state.watches[sid]
                 changed = True
         if changed:
             self.state.save(self.config.state_path)
 
-    def _send_safe(self, chat_id: int, text: str) -> None:
+    def _send_safe(self, chat_id: int, text: str, buttons=None) -> None:
         try:
-            self.telegram.send_message(chat_id, text)
+            if buttons:
+                self.telegram.send_message(chat_id, text, buttons)
+            else:
+                self.telegram.send_message(chat_id, text)
         except TelegramError as exc:
             logger.warning("mesaj göndərilmədi: %s", exc)
 

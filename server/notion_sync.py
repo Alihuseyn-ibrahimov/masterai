@@ -123,6 +123,23 @@ class NotionClient:
                 resolved = fallback
         return rows
 
+    def find_by_key(self, source_id: str, key: str) -> list[dict]:
+        """«Açar» sütunu `key` olan sətirlər (adətən biri)."""
+        body = {"page_size": 10, "filter": {"property": "Açar", "rich_text": {"equals": key}}}
+        return self._request("POST", f"/data_sources/{source_id}/query", json=body).get("results") or []
+
+    def set_status(self, page_id: str, status: str) -> None:
+        """Sətrin «Status»unu dəyişir. Integration-da «Update content» icazəsi
+        yoxdursa Notion 403 verir - mesaj müəllimə nə edəcəyini deyir."""
+        try:
+            self._request("PATCH", f"/pages/{page_id}",
+                          json={"properties": {"Status": {"select": {"name": status}}}})
+        except NotionError as exc:
+            if " 403" in str(exc):
+                raise NotionError("Notion integration-ın yazma icazəsi yoxdur: Notion → Settings → "
+                                  "Integrations → MasterAI → Capabilities → «Update content» aç") from None
+            raise
+
     def close(self) -> None:
         self._http.close()
 

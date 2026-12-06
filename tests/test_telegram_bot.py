@@ -175,22 +175,29 @@ def test_format_report_without_participants():
 
 class FakeTelegram:
     def __init__(self, updates=()):
-        self.updates, self.sent = list(updates), []
+        self.updates, self.sent, self.buttons, self.answered, self.cleared = list(updates), [], [], [], []
 
     def get_updates(self, offset, timeout=25):
         batch, self.updates = self.updates, []
         return batch
 
-    def send_message(self, chat_id, text):
+    def send_message(self, chat_id, text, buttons=None):
         self.sent.append((chat_id, text))
+        self.buttons.append(buttons)
+
+    def answer_callback(self, callback_id, text=""):
+        self.answered.append((callback_id, text))
+
+    def clear_buttons(self, chat_id, message_id):
+        self.cleared.append((chat_id, message_id))
 
 
 def _msg(update_id, text, user=7):
     return {"update_id": update_id, "message": {"chat": {"id": user}, "from": {"id": user}, "text": text}}
 
 
-def _bot(env, tmp_path, updates, clock=None):
-    config = BotConfig(token="t", allowed=frozenset({7}), state_path=tmp_path / "bot.json")
+def _bot(env, tmp_path, updates, clock=None, group=None):
+    config = BotConfig(token="t", allowed=frozenset({7}), state_path=tmp_path / "bot.json", group_chat=group)
     times = clock or iter(range(0, 10**6, 100))
     return Bot(config, FakeTelegram(updates), env["service"], clock=lambda: next(times))
 
@@ -286,3 +293,139 @@ def test_chat_found_by_part_of_name(env):
     store.add_member(other["id"], 1)
     with pytest.raises(BotError, match="tapılmadı"):
         env["service"].find_chat()
+
+
+# ---- Mentor təhlili --------------------------------------------------------
+
+
+def _finish_with_answers(env, launch, rows):
+    sessions = env["sessions"]
+    for name, results in rows:
+        p = sessions.add_guest_participant(launch.session_id, name, f"k-{name}")
+        for i, ok in enumerate(results):
+            sessions.record_answer(launch.session_id, p["id"], i, 0, ok)
+    sessions.set_status(launch.session_id, "finished")
+
+
+def test_insights_endpoint_and_result_text(env):
+    launch = env["service"].launch(QuizRequest((2, 3), None, 4))
+    assert env["service"].result(launch.session_id, launch.title) is None
+    _finish_with_answers(env, launch, [("Aysel", [False, False, False, True]), ("Murad", [True, False, True, True])])
+
+    insights = env["client"].call("GET", f"/live/sessions/{launch.session_id}/insights")
+    assert {t["topic"] for t in insights["topics"]} == {"dəyişənlər"}
+    assert {t["lesson"] for t in insights["topics"]} <= {2, 3}
+    aysel = next(s for s in insights["students"] if s["display_name"] == "Aysel")
+    assert aysel["correct"] == 1 and aysel["answered"] == 4
+
+    text = env["service"].result(launch.session_id, launch.title).text
+    assert text.startswith("Nəticə:") and "Mentor dərsi üçün:" in text
+    assert "• Aysel:" in text and "Murad:" not in text.split("Kim nədə zəifdir:")[1]
+
+
+def test_insights_endpoint_refuses_unfinished_session(env):
+    launch = env["service"].launch(QuizRequest((2,), None, 3))
+    with pytest.raises(Exception, match="400"):
+        env["client"].call("GET", f"/live/sessions/{launch.session_id}/insights")
+
+
+def test_format_insights_texts():
+    from telegram_bot.service import format_insights
+    assert format_insights(None) == ""
+    ok = format_insights({"reteach": [], "students": [{"display_name": "A", "weak_topics": []}]})
+    assert "təkrar izah lazım deyil" in ok and "Kim nədə" not in ok
+    students = [{"display_name": f"T{i}", "weak_topics": [{"topic": "dict", "correct": 0, "answers": 2}]}
+                for i in range(17)]
+    text = format_insights({"reteach": [{"lesson": 5, "topic": "dict", "percent": 20, "correct": 2, "answers": 10}],
+                            "students": students})
+    assert "• Dərs 5 · dict - 20% (2/10 cavab)" in text
+    assert "• T0: dict (0/2)" in text and "…və daha 2 tələbə" in text
+
+
+def _callback(update_id, data, user=7, message_id=50):
+    return {"update_id": update_id, "callback_query": {
+        "id": f"cb{update_id}", "from": {"id": user}, "data": data,
+        "message": {"message_id": message_id, "chat": {"id": user}}}}
+
+
+def test_finished_quiz_sends_flags_with_buttons_and_group_summary(env, tmp_path):
+    bot = _bot(env, tmp_path, [_msg(1, "2 dərs 3 sual")], group=-100)
+    bot.poll_once()
+    (sid,) = bot.state.watches
+    sessions = env["sessions"]
+    for name in ("A", "B", "C"):  # hamı birinci sualı səhv cavablayır
+        p = sessions.add_guest_participant(int(sid), name, f"k{name}")
+        for i in range(3):
+            sessions.record_answer(int(sid), p["id"], i, 0 if i else 4, i > 0)
+    sessions.set_status(int(sid), "finished")
+    bot._last_watch = -10**9
+    bot.check_watches()
+    texts = [t for _, t in bot.telegram.sent]
+    flag_i = next(i for i, t in enumerate(texts) if t.startswith("Yoxla: q2-"))
+    assert "heç kim düzgün cavab vermədi" in texts[flag_i]
+    assert bot.telegram.buttons[flag_i][0][0][0] == "Arxiv et"
+    group = [t for c, t in bot.telegram.sent if c == -100]
+    assert len(group) == 1 and "sinfin ortalaması 67%" in group[0] and "Yoxla" not in group[0]
+
+
+def test_archive_button_changes_notion_status(env, tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(env["service"], "set_status", lambda key, status: calls.append((key, status)))
+    bot = _bot(env, tmp_path, [_callback(1, "arx:q2-05"), _callback(2, "keep:q2-06"),
+                               _callback(3, "arx:q2-07", user=99)])
+    bot.poll_once()
+    assert calls == [("q2-05", "Arxiv")]
+    assert [t for _, t in bot.telegram.sent] == [
+        "q2-05 Notion-da «Arxiv» edildi, növbəti quizdə olmayacaq.", "q2-06 saxlanıldı."]
+    assert bot.telegram.cleared == [(7, 50), (7, 50)]
+    assert [a[0] for a in bot.telegram.answered] == ["cb1", "cb2", "cb3"]
+
+
+def test_archive_button_reports_notion_error(env, tmp_path, monkeypatch):
+    def fail(key, status):
+        raise BotError("Notion-da dəyişmədi: 502 yazma icazəsi yoxdur")
+    monkeypatch.setattr(env["service"], "set_status", fail)
+    bot = _bot(env, tmp_path, [_callback(1, "arx:q2-05")])
+    bot.poll_once()
+    assert bot.telegram.sent == [(7, "Notion-da dəyişmədi: 502 yazma icazəsi yoxdur")]
+    assert bot.telegram.cleared == []
+
+
+def test_group_messages_are_ignored_except_id(env, tmp_path):
+    group_msg = lambda uid, text, user=7: {"update_id": uid, "message": {  # noqa: E731
+        "chat": {"id": -100, "type": "supergroup"}, "from": {"id": user}, "text": text}}
+    bot = _bot(env, tmp_path, [group_msg(1, "ilk 3 dərs"), group_msg(2, "/id"), group_msg(3, "/id", user=99)])
+    bot.poll_once()
+    assert bot.telegram.sent == [(-100, "Bu qrupun ID-si: -100")]
+
+
+def test_group_summary_text():
+    from telegram_bot.service import format_group_summary
+    report = {"total_questions": 4, "rankings": [
+        {"display_name": "Aysel", "score": 4}, {"display_name": "Murad", "score": 2}]}
+    text = format_group_summary("Təkrar", report)
+    assert "2 nəfər qatıldı, sinfin ortalaması 75%" in text and "🥇 Aysel - 4/4" in text
+    assert format_group_summary("x", {"total_questions": 4, "rankings": []}) == ""
+
+
+def test_config_reads_group_chat():
+    cfg = BotConfig.from_env({"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_GROUP_CHAT_ID": "-1001234 # qrup"})
+    assert cfg.group_chat == -1001234
+    assert BotConfig.from_env({"TELEGRAM_BOT_TOKEN": "t"}).group_chat is None
+
+
+def test_telegram_api_sends_inline_buttons():
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        result = [] if request.url.path.endswith("/getUpdates") else True
+        return httpx.Response(200, json={"ok": True, "result": result})
+
+    api = TelegramAPI("1:X", transport=httpx.MockTransport(handler))
+    api.send_message(5, "Yoxla", [[("Arxiv et", "arx:q2-01")]])
+    api.answer_callback("cb", "ok")
+    api.get_updates(None)
+    assert seen[0]["reply_markup"] == {"inline_keyboard": [[{"text": "Arxiv et", "callback_data": "arx:q2-01"}]]}
+    assert seen[1] == {"callback_query_id": "cb", "text": "ok"}
+    assert "callback_query" in seen[2]["allowed_updates"]

@@ -9,6 +9,18 @@ Müəllim Telegram-da yazır: «ilk 3 dərsdən 12 sual». Bot:
 5. dəqiqədə bir hesabatı yoxlayır, sessiya bitəndə ortalama, ilk üçlük və ən çox səhv olunan
    sualları yazır. 6 saat ərzində bitməyən sessiya izlənmədən çıxır (`/netice` ilə yenə soruşmaq olar).
 
+**Sessiya bitəndə (2026-12-06):** nəticəyə «Mentor dərsi üçün» bölməsi əlavə olunur
+(`GET /live/sessions/{id}/insights`, `server/session_insights.py`): sinfin 60%-dən az aldığı
+mövzular (təkrar izah) və hər tələbənin zəif mövzuları (50%-dən az, ən azı bir səhv). Mövzu
+Notion-un «Mövzu» sütunudur. Sonra şübhəli suallar ayrıca mesajla gəlir: heç kim düzgün cavab
+verməyib (açar səhv ola bilər) və ya bir səhv variant düzgündən çox və yarıdan çox seçilib
+(ən azı 3 cavab). Altında «Arxiv et» / «Saxla» düymələri: «Arxiv et» Notion-da Status-u
+dəyişir (`POST /live/notion/questions/{key}/status`) və sual növbəti sinxronda bankdan çıxır.
+Bunun üçün Notion integration-da **«Update content»** icazəsi açıq olmalıdır, yoxdursa bot
+nə edəcəyini deyir. `TELEGRAM_GROUP_CHAT_ID` varsa tələbə qrupuna yalnız ümumi faiz və ilk
+üçlük gedir (fərdi səhvlər getmir). Qrupun ID-si: botu qrupa əlavə et, qrupda `/id` yaz.
+Qrupda bot başqa heç bir əmrə cavab vermir.
+
 Sessiyanı **müəllim özü başladır** (proyektor ekranında «Başlat»): tələbələrin qoşulmasını
 gözləmək lazımdır, bot bunu bilə bilməz.
 

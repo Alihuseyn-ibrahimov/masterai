@@ -243,6 +243,7 @@ CASES = {
     ("POST", "/live/sessions"): ("teacher_b", {}, None, {"question_set_id": "qs_a.id", "chat_id": "chat_b.id"}, None),
     ("GET", "/chats/{chat_id}/live-session"): ("teacher_b", {"chat_id": "chat_a.id"}, None, None, None),
     ("GET", "/live/sessions/{session_id}/report"): ("teacher_b", {"session_id": "finished_a.id"}, None, None, None),
+    ("GET", "/live/sessions/{session_id}/insights"): ("teacher_b", {"session_id": "finished_a.id"}, None, None, None),
     ("GET", "/live/sessions/{session_id}/join-qr"): ("teacher_b", {"session_id": "session_a.id"}, None, None, None),
     ("POST", "/homework/assignments"): ("teacher_b", {}, None, {"chat_id": "chat_b.id", "question_set_id": "qs_a.id", "due_date": "2099-01-01"}, None),
     ("GET", "/homework/assignments"): ("teacher_b", {}, {"chat_id": "chat_a.id"}, None, None),
@@ -314,6 +315,9 @@ EXEMPT = {
     ("POST", "/owner/courses/{course_id}/resume"): "sahib paneli - test_owner_panel.py",
     ("POST", "/owner/courses/{course_id}/suspend"): "sahib paneli - test_owner_panel.py",
     ("POST", "/owner/courses/{course_id}/teacher-invites"): "sahib paneli - test_owner_panel.py",
+    # Açar MasterAI obyekti deyil, serverin .env-dəki YEGANƏ Notion bazasının
+    # sətridir (sinxron kimi): kurs sahəsi yoxdur - test_notion_sync.py.
+    ("POST", "/live/notion/questions/{key}/status"): "Notion açarı - test_notion_sync.py",
 }
 
 
