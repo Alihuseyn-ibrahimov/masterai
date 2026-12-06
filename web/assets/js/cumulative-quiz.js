@@ -40,3 +40,21 @@ export function perSourceLine(sources, ids, perSource) {
     .map((id, i) => `${titles.get(id) ?? `#${id}`}: ${perSource[i] ?? 0}`)
     .join(' · ');
 }
+
+/** «Notion-dan yenilə» nəticəsi bir cümlədə (`POST /live/notion/sync`). */
+export function notionSyncSummary(result) {
+  const lessons = result.lessons ?? [];
+  const parts = [];
+  if (!lessons.length) parts.push('Notion-da hazır sual tapılmadı.');
+  else {
+    const changed = lessons.reduce((n, l) => n + l.created + l.updated + l.deleted, 0);
+    const list = lessons.map((l) => `Dərs ${l.lesson}: ${l.question_set.question_count}`).join(' · ');
+    parts.push(changed ? `Yeniləndi (${changed} dəyişiklik). ${list}` : `Dəyişiklik yoxdur. ${list}`);
+  }
+  const skipped = result.skipped ?? [];
+  if (skipped.length) {
+    const first = skipped.slice(0, 3).map((s) => `${s.key ?? '?'} (${s.error})`).join(', ');
+    parts.push(`${skipped.length} sətir atlandı: ${first}${skipped.length > 3 ? '…' : ''}`);
+  }
+  return parts.join(' ');
+}

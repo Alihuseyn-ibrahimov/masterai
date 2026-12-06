@@ -605,6 +605,14 @@ class QuestionSetStore:
             )
             return [dict(row) for row in cur.fetchall()]
 
+    def set_material_location(self, question_set_id: int, location: str) -> None:
+        """Notion sinxronu əl ilə idxal olunmuş banka dərsin sabit ünvanını yazır."""
+        with self._lock:
+            self._conn.execute(
+                "UPDATE question_sets SET material_location = ? WHERE id = ?", (location, question_set_id)
+            )
+            self._conn.commit()
+
     def mark_ready(self, question_set_id: int) -> None:
         with self._lock:
             self._conn.execute(

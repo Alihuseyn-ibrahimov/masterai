@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  cumulativeBody, cumulativeSources, defaultTitle, orderedSelection, perSourceLine,
+  cumulativeBody, cumulativeSources, defaultTitle, notionSyncSummary, orderedSelection, perSourceLine,
 } from '../assets/js/cumulative-quiz.js';
 
 const bank = (id, created, extra = {}) => ({
@@ -40,5 +40,30 @@ describe('təkrar quiz forması', () => {
   test('hər bankdan neçə sual', () => {
     const sources = [bank(1, 'a'), bank(2, 'b')];
     assert.equal(perSourceLine(sources, [1, 2], [3, 5]), 'Dərs 1: 3 · Dərs 2: 5');
+  });
+});
+
+describe('Notion sinxronu', () => {
+  const lesson = (n, count, created = 0, updated = 0, deleted = 0) => ({
+    lesson: n, question_set: { question_count: count }, created, updated, deleted,
+  });
+
+  test('dəyişiklik sayı və dərslər', () => {
+    assert.equal(
+      notionSyncSummary({ lessons: [lesson(2, 20, 1), lesson(3, 30, 0, 2)], skipped: [] }),
+      'Yeniləndi (3 dəyişiklik). Dərs 2: 20 · Dərs 3: 30',
+    );
+  });
+
+  test('dəyişiklik yoxdur, atlanan sətirlər göstərilir', () => {
+    const text = notionSyncSummary({
+      lessons: [lesson(2, 20)],
+      skipped: [{ key: 'q2-21', error: 'Açar boşdur' }],
+    });
+    assert.equal(text, 'Dəyişiklik yoxdur. Dərs 2: 20 1 sətir atlandı: q2-21 (Açar boşdur)');
+  });
+
+  test('boş nəticə', () => {
+    assert.equal(notionSyncSummary({ lessons: [], skipped: [] }), 'Notion-da hazır sual tapılmadı.');
   });
 });
