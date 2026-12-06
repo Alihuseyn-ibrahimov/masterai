@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2824 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 439 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2824 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -497,6 +497,11 @@ teqləri; `region`/`landmark-one-main` best-practice-dir və tətbiq səhifələ
 yoxdur) 23 səhifə × 1280/390 × işıqlı/tünd × anonim/tələbə/müəllim: tapıntı yalnız Faza 3-ün
 reqressiyası idi - hüquqi səhifələrin footer-i qara oldu, yaşıl link 3.5 kontrast verdi
 (`.landing-footer a:not(.btn)`). Təkrar işdə 0.
+**Maskot bayquşdan FİLƏ keçdi (2026-12-06, istifadəçi istəyi):** `mascot.js`-in API-si, 5 vəziyyəti, göz
+koordinatları (`EYES`) və bütün istifadə yerləri DƏYİŞMƏDİ, yalnız SVG forması və `.mascot__*` rəngləri. Fil
+eynəyi saxlayır; qanadların yerinə qulaqlar (sevinəndə yellənir, içi `--color-accent`), dimdiyin yerinə xortum
+(təəccübdə `mascot__trunk-up` ilə qalxır + ağız). Xortumun konturu qara səthdə də QARADIR: bədənin içindədir,
+ağ kontur ağ qarında itirdi (paylaşım şəklində tutuldu). Aşağıdakı «bayquş» qeydləri tarixidir.
 **Plandan qalan: dəftər qələmi tətbiqin içində (2026-11-02):** seçilmiş tab (`dersim.html`) artıq sarı «hap» deyil, `.marker` maskası ilə fırça zolağıdır; menyuda cari bölmənin altında əl ilə çəkilmiş dalğalı xətt var (üst zolaqda sarı, açıq alt paneldə `--color-primary`). Konspektdə termin `.highlight`-dadır (fosforlu qələm, `box-decoration-break: clone` - `.marker` `nowrap`-dır və uzun termini telefonda daşırardı), «Yadda saxla» başlığı `.marker`. axe 0 (`bugun`, `dersim`, `xulase`; 1280/390, işıqlı/tünd).
 **Plan bağlandı: köhnə CSS + Lighthouse (2026-11-02):** heç bir HTML/JS-in işlətmədiyi qaydalar (`.metric-grid`, `.page-centered`, `.landing-bar__extra`), dörd token (`--color-mark`, `--color-mark-soft`, `--color-primary-hover`, `--weight-normal`) və beş sprite ikonu (`arrow-left`, `ban`, `file-text`, `lock`, `logout`) silindi; JS modulları və assets-də ölü fayl yoxdur. Sinif adı yoxlaması SÖZ sərhədi ilə aparılmalıdır (`card` `card--x`-də tapılır), `summary-block--${modifier}` kimi qurulan adlar əl ilə yoxlanır. Lighthouse 12.2 (telefon, lokal gzip serveri, main ilə yanaşı): açılış 95, giriş 96, qosul 100, məxfilik 99; a11y/best-practices 100 (giriş/PIN SEO 54 qəsdən `noindex`). Açılışın qalan xərci FCP-dir (4 CSS faylı bloklayır) - `components.css`-in açılışda işlənməyən ~15 KB-ı build addımı olmadan bölünmür. Produksiyanı buradan ölçmək olmur: proxy TLS-i Chrome-da interstitial verir.
 **Hesabın içi açılış kimi (2026-11-02, istifadəçi: «açılış qəşəngdir, hesab çox sadə»):** `body:has(> #appBar)` nöqtəli vərəq fonudur (açılış hero-su ilə eyni nöqtə) - yəni üst zolağı olan HƏR tətbiq səhifəsi, açılış/giriş öz fonunu saxlayır. `.app-shell h1::after` başlıq altında əl ilə çəkilmiş sarı xəttdir, başlıqda `.marker` varsa çəkilmir. «Bu gün»: başlıq `.marker--draw`, xanalar `.tiles--notes` (qeyd kağızı kimi əyilir, telefonda düz), tələbədə «Dəftərim» (konspekt, tapşırıq, AI tutor, tarixçə), müəllimdə «Sürətli hərəkətlər» köhnə düymə sırası yerinə `.desk` kart yelpiyidir (`.fan` + əl oxu, kart bütövlükdə link; yelpik açılışdakından az əyilir ki, mətn kəsilməsin). Ox burada `scribble--draw` DEYİL: məzmun sorğudan sonra gəlir və yarımçıq çəkilmiş ox ekran şəklində iki nöqtə kimi görünürdü (dairəvi uclar). axe 0 (6 səhifə × iki rol × 1280/390 × işıqlı/tünd).

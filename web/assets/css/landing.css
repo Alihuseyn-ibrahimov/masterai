@@ -33,7 +33,7 @@
  *
  * ---- «Dəftər + maskot» (2026-11-02) ----
  * Hero qara lövhədən nöqtəli dəftər vərəqinə keçdi, bağlanış footer-ə
- * birləşdi (qara). Bayquş hero sualında və footer-dədir. Ətraflı: CLAUDE.md. */
+ * birləşdi (qara). Fil hero sualında və footer-dədir. Ətraflı: CLAUDE.md. */
 
 .landing-bar {
   position: sticky;
@@ -56,7 +56,7 @@
 /* ---- Hero: dəftər vərəqi (2026-11-02, «Dəftər + maskot» Faza 3) ----
  * Əvvəl qara lövhə idi. İndi nöqtəli dəftər vərəqidir: üstündə qara
  * «lövhə» kartı (dərsin səsindən parça), qələmlə çəkilmiş ox və sual
- * kartı, küncündə bayquş. Qara səth yalnız üst zolaqda, lövhə kartında
+ * kartı, küncündə fil. Qara səth yalnız üst zolaqda, lövhə kartında
  * və footer-də qalır. Nöqtələr `--color-border`-dir: tünd rejimdə də
  * fonla birlikdə dəyişir. */
 .hero-band {
@@ -261,7 +261,7 @@
   font-size: var(--text-2xl);
   font-weight: var(--weight-black);
 }
-/* Bayquş sual kartının sağ üst küncündə oturur, seriya nişanı onun
+/* Fil sual kartının sağ üst küncündə oturur, seriya nişanı onun
  * yanındadır (sol küncdə qələm oxu və «bu dərsdən» var). */
 .trace__mascot {
   --mascot-size: var(--space-16);
@@ -490,8 +490,8 @@
 }
 
 /* ---- Footer = bağlanış (İlham: MotionSites «Playful Idea») ----
- * Bir qara lövhə, üç sütun: keçidlər · brend və bayquş · çağırış.
- * Telefonda alt-alta: bayquş, çağırış, keçidlər. */
+ * Bir qara lövhə, üç sütun: keçidlər · brend və fil · çağırış.
+ * Telefonda alt-alta: fil, çağırış, keçidlər. */
 .landing-footer {
   margin-top: var(--space-16);
   border-top: 1px solid var(--color-border);   /* tünd rejimdə fondan ayrılsın */

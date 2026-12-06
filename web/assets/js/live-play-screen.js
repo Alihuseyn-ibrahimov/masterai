@@ -56,7 +56,7 @@ export class PlayScreen {
       if (el) this.cards[name] = el;
     }
     this.errorBox = root.getElementById('errorBox');
-    /* Nəticə və bitiş kartlarındakı bayquş (Faza 4). */
+    /* Nəticə və bitiş kartlarındakı fil (Faza 4). */
     root.querySelectorAll('.mascot[data-mascot]').forEach(renderMascot);
 
     const next = root.getElementById('nextBtn');

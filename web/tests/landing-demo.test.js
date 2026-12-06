@@ -49,7 +49,7 @@ describe('hero sual demosu', () => {
 });
 
 describe('dəftər açılışı (Faza 3)', () => {
-  test('bayquş hero sualının küncündə və footer-dədir, yelpik bölməsi var', () => {
+  test('fil hero sualının küncündə və footer-dədir, yelpik bölməsi var', () => {
     assert.match(html, /class="mascot trace__mascot" data-mascot="idle" data-demo-mascot/);
     assert.match(html, /class="mascot mascot--on-ink closing__mascot" data-mascot="idle"/);
     assert.match(html, /<div class="fan">/);

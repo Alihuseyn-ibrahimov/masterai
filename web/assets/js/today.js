@@ -164,7 +164,7 @@ export function ageText(ageDays) {
   return `${ageDays} gün əvvəl`;
 }
 
-/* Bayquşun «Bu gün»dəki cümləsi (Faza 4). Bir cümlə, ən faydalı xəbər:
+/* Filin «Bu gün»dəki cümləsi (Faza 4). Bir cümlə, ən faydalı xəbər:
  * bu günkü XP → gözləyən tapşırıq → seriya → ümumi salam. Tapşırıq adı
  * müəllimin mətnidir: ekrana textContent ilə yazılır, burada yalnız
  * uzunluğu kəsilir ki, nitq qutusu iki sətri aşmasın. */

@@ -137,7 +137,7 @@ export function startQuestionDemo(doc = document, win = window) {
   // İŞLƏMİR: `.option__mark` öz `display`-i ilə onu üstələyir (render-də
   // tutuldu - işarə köhnə variantda qalırdı).
   const mark = card.querySelector('.option__mark');
-  // Bayquş sualın küncündə: düzgün açılanda sevinir, yeni sualda gözləyir.
+  // Fil sualın küncündə: düzgün açılanda sevinir, yeni sualda gözləyir.
   const mascot = card.querySelector('[data-demo-mascot]');
   const timeline = demoTimeline();
   let streak = Number($('[data-demo-streak]').dataset.demoStreak) || 3;

@@ -55,3 +55,22 @@ describe('vəziyyətlər', () => {
     assert.match(block, /prefers-reduced-motion: reduce\)\s*\{\s*\.mascot \*/);
   });
 });
+
+describe('maskot fildir (2026-12-06, bayquşu əvəz etdi)', () => {
+  const js = readFileSync(new URL('../assets/js/mascot.js', import.meta.url), 'utf8');
+
+  test('qulaqlar, xortum, dişlər və eynək var; bayquşun hissələri yoxdur', () => {
+    for (const part of ['mascot__ear--left', 'mascot__ear--right', 'mascot__trunk', 'mascot__trunk-up', 'mascot__tusk', 'mascot__socket', 'mascot__bridge']) {
+      assert.ok(js.includes(part), `${part} yoxdur`);
+    }
+    for (const part of ['mascot__beak', 'mascot__wing', 'mascot__feathers']) {
+      assert.ok(!js.includes(part) && !css.includes(part), `${part} qalıb`);
+    }
+  });
+
+  test('təəccübdə xortum qalxır, sevinəndə qulaqlar yellənir', () => {
+    assert.match(css, /\.mascot\[data-mascot="surprised"\] \.mascot__trunk-up/);
+    assert.match(css, /\.mascot\[data-mascot="surprised"\] \.mascot__trunk \{ display: none; \}|\.mascot\[data-mascot="surprised"\] \.mascot__trunk \{/);
+    assert.match(css, /data-mascot="happy"\] \.mascot__ear--left \{ animation: mascot-ear-left/);
+  });
+});

@@ -1916,11 +1916,12 @@ body.is-staged { overflow: hidden; }
   .scribble--draw path { animation: none; stroke-dashoffset: 0; }
 }
 
-/* ---- Maskot: eynəkli bayquş (2026-11-02) ----
+/* ---- Maskot: eynəkli fil (2026-12-06; 2026-11-02-dən bayquş idi) ----
  * Forma `mascot.js`-dədir, rənglər burada. Ölçü `--mascot-size` ilə
  * (defolt 64px). Vəziyyət `data-mascot`-dadır; hər vəziyyət yalnız öz
  * hissələrini göstərir. Animasiyalar qısadır və «hərəkəti azalt»da yoxdur.
- * Yaşıl bədən brend CTA rəngidir: maskot həm işıqlı, həm qara səthdə seçilir. */
+ * Yaşıl bədən brend CTA rəngidir: maskot həm işıqlı, həm qara səthdə seçilir.
+ * Sevinəndə qulaqlarını yelləyir, təəccüblənəndə xortumunu qaldırır. */
 .mascot {
   display: inline-block;
   flex: none;
@@ -1929,50 +1930,54 @@ body.is-staged { overflow: hidden; }
   line-height: 0;
 }
 .mascot svg { width: 100%; height: 100%; overflow: visible; }
-.mascot__body { fill: var(--color-cta); stroke: var(--color-ink-surface); stroke-width: 3; stroke-linejoin: round; }
-.mascot__wing { fill: var(--color-cta-edge); stroke: var(--color-ink-surface); stroke-width: 2.5; stroke-linejoin: round; }
+.mascot__body,
+.mascot__trunk-shape { fill: var(--color-cta); stroke: var(--color-ink-surface); stroke-width: 3; stroke-linejoin: round; }
+.mascot__ear-outer { fill: var(--color-cta-edge); stroke: var(--color-ink-surface); stroke-width: 3; stroke-linejoin: round; }
+.mascot__ear-inner { fill: var(--color-accent); }
 .mascot__belly { fill: var(--color-on-ink); }   /* iki rejimdə də açıq: accent-soft tünd rejimdə qəhvəyi olur */
-.mascot__feathers { fill: none; stroke: var(--color-accent-edge); stroke-width: 2; stroke-linecap: round; }
+.mascot__toes,
+.mascot__tusk { fill: var(--color-on-ink); stroke: var(--color-ink-surface); stroke-width: 2; stroke-linejoin: round; }
+.mascot__wrinkles { fill: none; stroke: var(--color-ink-surface); stroke-width: 2; stroke-linecap: round; }
+.mascot__mouth { fill: var(--color-ink-surface); }
 .mascot__socket { fill: var(--color-on-ink); stroke: var(--color-ink-surface); stroke-width: 3; }
 .mascot__bridge { fill: none; stroke: var(--color-ink-surface); stroke-width: 3; stroke-linecap: round; }
 .mascot__pupil { fill: var(--color-ink-surface); transition: transform var(--motion-fast) linear; }
 .mascot__glint { fill: var(--color-on-ink); }
 .mascot__lids { fill: none; stroke: var(--color-ink-surface); stroke-width: 3.5; stroke-linecap: round; }
-.mascot__beak,
-.mascot__beak-open { fill: var(--color-accent); stroke: var(--color-ink-surface); stroke-width: 2; stroke-linejoin: round; }
-.mascot__extra { fill: var(--color-text); }   /* bayquşun xaricindədir: fonla dəyişir */
+.mascot__extra { fill: var(--color-text); }   /* filin xaricindədir: fonla dəyişir */
 .mascot__extra--sleep { fill: none; stroke: var(--color-text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .mascot__look,
 .mascot__figure,
 .mascot__extra--sleep,
-.mascot__wing { transform-box: fill-box; transform-origin: center; }
-.mascot__wing--left { transform-origin: right top; }
-.mascot__wing--right { transform-origin: left top; }
+.mascot__ear { transform-box: fill-box; transform-origin: center; }
+.mascot__ear--left { transform-origin: right center; }
+.mascot__ear--right { transform-origin: left center; }
 
 /* Hər vəziyyətdə görünməyən hissələr. */
 .mascot__lids,
-.mascot__beak-open,
+.mascot__trunk-up,
 .mascot__extra { display: none; }
 .mascot[data-mascot="happy"] .mascot__look,
-.mascot[data-mascot="sleep"] .mascot__look { display: none; }
+.mascot[data-mascot="sleep"] .mascot__look,
+.mascot[data-mascot="surprised"] .mascot__trunk { display: none; }
 .mascot[data-mascot="happy"] .mascot__lids--happy,
 .mascot[data-mascot="sleep"] .mascot__lids--sleep,
-.mascot[data-mascot="surprised"] .mascot__beak-open,
+.mascot[data-mascot="surprised"] .mascot__trunk-up,
 .mascot[data-mascot="thinking"] .mascot__extra--thinking,
 .mascot[data-mascot="sleep"] .mascot__extra--sleep { display: inline; }
 .mascot[data-mascot="surprised"] .mascot__pupil { transform: scale(.6); transform-box: fill-box; transform-origin: center; }
 
 /* Qara səthdə (üst zolaq, hero, proyektor) qara kontur itir - ağ olur. */
 .mascot--on-ink .mascot__body,
-.mascot--on-ink .mascot__wing { stroke: var(--color-on-ink); }
+.mascot--on-ink .mascot__ear-outer { stroke: var(--color-on-ink); }   /* xortum bədənin içindədir: qara qalır */
 .mascot--on-ink .mascot__extra { fill: var(--color-on-ink); }
 .mascot--on-ink .mascot__extra--sleep { fill: none; stroke: var(--color-on-ink); }
 
 /* Hərəkət */
 .mascot[data-mascot="idle"] .mascot__look { animation: mascot-blink 6s infinite; }
 .mascot--react[data-mascot="happy"] .mascot__figure { animation: mascot-hop var(--motion-slow) var(--easing) 2; }
-.mascot--react[data-mascot="happy"] .mascot__wing--left { animation: mascot-wing-left var(--motion-slow) var(--easing) 2; }
-.mascot--react[data-mascot="happy"] .mascot__wing--right { animation: mascot-wing-right var(--motion-slow) var(--easing) 2; }
+.mascot--react[data-mascot="happy"] .mascot__ear--left { animation: mascot-ear-left var(--motion-slow) var(--easing) 2; }
+.mascot--react[data-mascot="happy"] .mascot__ear--right { animation: mascot-ear-right var(--motion-slow) var(--easing) 2; }
 .mascot--react[data-mascot="surprised"] .mascot__figure { animation: mascot-shake var(--motion-slow) var(--easing); }
 .mascot[data-mascot="thinking"] .mascot__extra--thinking circle { animation: mascot-dot 1.2s infinite; }
 .mascot[data-mascot="thinking"] .mascot__extra--thinking circle:nth-child(2) { animation-delay: .2s; }
@@ -1980,8 +1985,8 @@ body.is-staged { overflow: hidden; }
 .mascot[data-mascot="sleep"] .mascot__extra--sleep { animation: mascot-float 2.4s var(--easing) infinite; }
 @keyframes mascot-blink { 0%, 95%, 100% { transform: none; } 97% { transform: scaleY(.1); } }
 @keyframes mascot-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-8%); } }
-@keyframes mascot-wing-left { 0%, 100% { transform: none; } 40% { transform: rotate(28deg); } }
-@keyframes mascot-wing-right { 0%, 100% { transform: none; } 40% { transform: rotate(-28deg); } }
+@keyframes mascot-ear-left { 0%, 100% { transform: none; } 40% { transform: rotate(-14deg) scaleX(1.08); } }
+@keyframes mascot-ear-right { 0%, 100% { transform: none; } 40% { transform: rotate(14deg) scaleX(1.08); } }
 @keyframes mascot-shake { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(-6deg); } 40%, 80% { transform: rotate(6deg); } }
 @keyframes mascot-dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @keyframes mascot-float { 0%, 100% { transform: none; opacity: 1; } 50% { transform: translateY(-30%); opacity: .5; } }
@@ -1989,8 +1994,8 @@ body.is-staged { overflow: hidden; }
   .mascot *, .mascot__pupil { animation: none !important; transition: none; }
 }
 
-/* ---- Tələbə ekranlarında bayquş (2026-11-02, Faza 4) ----
- * Boş siyahı: yatan bayquş (`createEmptyState`). Quiz: nəticə blokunun
+/* ---- Tələbə ekranlarında fil (2026-11-02, Faza 4) ----
+ * Boş siyahı: yatan fil (`createEmptyState`). Quiz: nəticə blokunun
  * sağında reaksiya verir, düzgündə «+10 XP» atılır; yekun kartda xal
  * sayılır, 80%+ nəticədə konfetti. «Bu gün»: başlığın yanında bir cümlə. */
 .state__mascot { --mascot-size: var(--space-16); }
@@ -2056,7 +2061,7 @@ body.is-staged { overflow: hidden; }
   min-width: 0;
 }
 .today-head__mascot { --mascot-size: var(--space-16); }
-/* Nitq qutusu: quyruğu bayquşa baxır. */
+/* Nitq qutusu: quyruğu filə baxır. */
 .say {
   position: relative;
   max-width: var(--width-fan-card);
@@ -2090,8 +2095,8 @@ body.is-staged { overflow: hidden; }
   .xp-pop--go { animation: none; }
 }
 
-/* ---- Müəllim ekranlarında bayquş (2026-11-02, Faza 5) ----
- * AI fonda işləyəndə düşünən bayquş (`createThinking`: sual bankı, xülasə,
+/* ---- Müəllim ekranlarında fil (2026-11-02, Faza 5) ----
+ * AI fonda işləyəndə düşünən fil (`createThinking`: sual bankı, xülasə,
  * AI yoxlama). Proyektorda: gözləmədə salam verir, gedişatda düşünür,
  * podiumda sevinir və konfetti atır. */
 .mascot[hidden] { display: none; }   /* `display: inline-block` [hidden]-i üstələyir */
@@ -2107,7 +2112,7 @@ body.is-staged { overflow: hidden; }
 .stage__mascot { --mascot-size: calc(var(--space-16) * 1.5); }
 .podium { position: relative; }
 
-/* ---- Hesabsız səhifələrdə bayquş (2026-11-02, Faza 6) ----
+/* ---- Hesabsız səhifələrdə fil (2026-11-02, Faza 6) ----
  * Lövhədə brendin üstündə. Girişdə səhv şifrədə təəccüblənir
  * (`auth-page.js`), abunə bitəndə (`bagli.html`) yatır. */
 .auth__mascot { --mascot-size: var(--space-16); display: block; margin: 0 auto var(--space-3); }
