@@ -306,6 +306,18 @@ class HomeworkStore:
             ).fetchall()
             return {row["idx"]: (row["correct"], row["total"]) for row in rows}
 
+    def answer_stats_for_question_set(self, question_set_id: int) -> dict[int, tuple[int, int]]:
+        """`{question_index: (düzgün, cəmi)}` — bankın BÜTÜN tapşırıqları üzrə."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT a.question_index AS idx, SUM(a.is_correct) AS correct, COUNT(*) AS total "
+                "FROM homework_answers a JOIN homework_attempts t ON t.id = a.attempt_id "
+                "JOIN homework_assignments g ON g.id = t.assignment_id "
+                "WHERE g.question_set_id = ? GROUP BY a.question_index",
+                (question_set_id,),
+            ).fetchall()
+            return {row[0]: (row[1], row[2]) for row in rows}
+
     def list_answers_for_attempt(self, attempt_id: int) -> list[dict]:
         """Bir cəhdin bütün cavabları, sual indeksi üzrə — zəif mövzu
         analizi üçün (bax `server/topic_stats.py`)."""

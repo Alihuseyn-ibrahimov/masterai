@@ -203,6 +203,8 @@ CASES = {
     ("POST", "/chats/{chat_id}/quiz/start"): ("teacher_b", {"chat_id": "chat_a.id"}, None, {"material_id": "material_a.id"}, None),
     ("POST", "/chats/{chat_id}/materials"): ("teacher_b", {"chat_id": "chat_a.id"}, None, None, {"kind": "link", "location": "https://x.az"}),
     ("GET", "/chats/{chat_id}/materials"): ("teacher_b", {"chat_id": "chat_a.id"}, None, None, None),
+    ("POST", "/live/question-sets/import"): ("teacher_b", {}, None, {"title": "x", "subject": "informatika", "question_set_id": "qs_a.id", "questions": [{"question": "S?", "options": ["1", "2", "3", "4", "5"], "correct_index": 0}]}, None),
+    ("POST", "/live/question-sets/cumulative"): ("teacher_b", {}, None, {"title": "x", "source_question_set_ids": ["qs_a.id"]}, None),
     ("GET", "/live/question-sets/{question_set_id}"): ("teacher_b", {"question_set_id": "qs_a.id"}, None, None, None),
     ("GET", "/live/question-sets/{question_set_id}/questions"): ("teacher_b", {"question_set_id": "qs_a.id"}, None, None, None),
     ("GET", "/live/question-sets/{question_set_id}/quality"): ("teacher_b", {"question_set_id": "qs_a.id"}, None, None, None),

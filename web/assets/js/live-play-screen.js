@@ -17,6 +17,7 @@ import { celebrateFinish, reactToAnswer } from './celebrate.js';
 import { createIcon } from './icon.js';
 import { formatCountdown } from './live-socket.js';
 import { renderMascot } from './mascot.js';
+import { renderQuestionText } from './question-text.js';
 import {
   markChosen, renderOptions, renderSteps, resetOptions, revealAnswer,
 } from './quiz-options.js';
@@ -98,7 +99,7 @@ export class PlayScreen {
     this.chosenIndex = null;
     this.root.getElementById('questionCounter').textContent =
       `Sual ${data.index + 1}/${data.total}`;
-    this.root.getElementById('questionText').textContent = data.question;
+    renderQuestionText(this.root.getElementById('questionText'), data.question);
 
     const steps = this.root.getElementById('quizSteps');
     if (steps) renderSteps(steps, { total: data.total, currentIndex: data.index });

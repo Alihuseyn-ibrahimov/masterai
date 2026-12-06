@@ -26,6 +26,8 @@ saytda edə bilmədiyiniz heç nəyi edə bilmir.
 | `review_bank` | AI yoxlama komandası (başlat / nəticə) |
 | `bank_summary` | Konspekt |
 | `assign_homework` | Ev tapşırığı ver |
+| `import_questions` | Hazır MCQ-ləri (Notion) AI-sız banka yaz / yenilə |
+| `build_cumulative_quiz` | Əvvəlki dərslərin banklarından təkrar quiz |
 
 ## Quraşdırma
 

@@ -614,6 +614,32 @@ a.avatar:hover { text-decoration: none; }
   text-wrap: balance;
 }
 
+/* Sual mətnində kod (`question-text.js`): Python sualları kod blokuyla
+   gəlir, sətir sınması və girinti mənanın özüdür. */
+.question-text { white-space: pre-line; }
+.question-code {
+  display: block;
+  margin-block: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-ink-surface);
+  color: var(--color-on-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+  white-space: pre;
+  overflow-x: auto;
+  text-wrap: nowrap;
+}
+.question-code--inline {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  font-family: var(--font-mono);
+  font-size: .9em;
+}
+
 /* ---- Sual-sual tərəqqi ----
  * Zolaq yerinə SEQMENT: tələbə neçə sual qaldığını dərhal görür.
  * Zolaq «70%» deyir, seqment «7-dən 5-ini bitirdin» deyir - ikincisi

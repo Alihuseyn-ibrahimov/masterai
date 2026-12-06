@@ -465,6 +465,19 @@ class LiveSessionStore:
                 row["is_correct"] = bool(row["is_correct"])
             return rows
 
+    def answer_stats_for_question_set(self, question_set_id: int) -> dict[int, tuple[int, int]]:
+        """`{question_index: (düzgün, cəmi)}` — bankın BÜTÜN canlı
+        sessiyaları üzrə (qonaq cavabları daxil). Kumulyativ quiz sinfin
+        səhv etdiyi sualları bununla tapır."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT a.question_index AS idx, SUM(a.is_correct) AS correct, COUNT(*) AS total "
+                "FROM live_answers a JOIN live_sessions s ON s.id = a.session_id "
+                "WHERE s.question_set_id = ? GROUP BY a.question_index",
+                (question_set_id,),
+            ).fetchall()
+            return {row[0]: (row[1], row[2]) for row in rows}
+
     def list_participations_for_user(self, user_id: int) -> list[dict]:
         """Bu istifadəçinin iştirak etdiyi bütün BİTMİŞ (`finished`) canlı
         sessiyalar — Fərdi tələbə tarixçəsi üçün (bax `app.py`,
