@@ -56,3 +56,17 @@ gözləmək lazımdır, bot bunu bilə bilməz.
 `.env`-də `TELEGRAM_*` və `MASTERAI_EMAIL/PASSWORD` (bax `.env.example`), sonra
 `bash deploy/rebuild_droplet.sh`: token varsa `masterai-bot` servisi qurulur.
 Jurnal: `journalctl -u masterai-bot -f`.
+
+## AI sual qaralamaları (Notion dərs səhifəsindən)
+
+Müəllim bota dərs səhifəsinin Notion linkini yazır: `<link> 9-cu dərs, 10 sual` (say 3-20, defolt 10).
+Bot səhifəni Notion API ilə oxuyur (alt səhifələr, məs. «Mentor hazırlığı», OXUNMUR: orada cavablar
+var), mətni saytdakı material yükləməsi ilə EYNİ pipeline-dan keçirir (`kind="text"`, fənn qeydi,
+30/50/20, keyfiyyət filtri) və hər sualı «Quiz sual bankı»na `Status = Qaralama`, `Açar = ai{N}-{hash}`
+ilə yazır. Kod bloku `Kod` sütununa NBSP girinti ilə gedir. Eyni dərsdə eyni mətnli sual (istənilən
+statusda) yenidən yazılmır. Hər sual Telegram-a «Təsdiq» / «Arxiv» düyməsi ilə gəlir; sinxron Qaralamanı
+banka buraxmır, yəni quizə yalnız təsdiqlənən düşür.
+
+Tələb: integration-da «Insert content» və «Update content» imkanı, dərs səhifəsi integration ilə
+paylaşılmış olmalıdır (yoxsa 404). `NOTION_TOKEN` yoxdursa bot bunu deyir. LLM açarları backend-in
+`.env`-indən gəlir (bot eyni `EnvironmentFile`-ı işlədir).

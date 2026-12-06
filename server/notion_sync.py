@@ -83,7 +83,7 @@ class NotionClient:
         if resp.status_code == 401:
             raise NotionError("Notion tokeni yanlışdır (401)")
         if resp.status_code == 404:
-            raise NotionError("Baza tapılmadı: bazanı Notion-da integration ilə paylaşın (404)")
+            raise NotionError("Notion-da tapılmadı: səhifəni/bazanı MasterAI integration ilə paylaşın (404)")
         if resp.status_code >= 400:
             raise NotionError(f"Notion xətası {resp.status_code}: {resp.text[:200]}")
         return resp.json()
@@ -139,6 +139,32 @@ class NotionClient:
                 raise NotionError("Notion integration-ın yazma icazəsi yoxdur: Notion → Settings → "
                                   "Integrations → MasterAI → Capabilities → «Update content» aç") from None
             raise
+
+    # ---- AI qaralamaları üçün (Telegram botu) ----------------------------
+    # Yazmaq integration-da «Insert content» imkanı tələb edir (yoxsa 403).
+
+    def page(self, page_id: str) -> dict:
+        return self._request("GET", f"/pages/{page_id}")
+
+    def children(self, block_id: str) -> list[dict]:
+        """Blokun BÜTÜN birbaşa övladları (100-lük səhifələrlə)."""
+        blocks: list[dict] = []
+        cursor: str | None = None
+        while True:
+            params: dict = {"page_size": 100}
+            if cursor:
+                params["start_cursor"] = cursor
+            page = self._request("GET", f"/blocks/{block_id}/children", params=params)
+            blocks.extend(page.get("results") or [])
+            if not page.get("has_more"):
+                return blocks
+            cursor = page.get("next_cursor")
+
+    def create_row(self, data_source_id: str, properties: dict) -> dict:
+        return self._request("POST", "/pages", json={
+            "parent": {"type": "data_source_id", "data_source_id": data_source_id},
+            "properties": properties,
+        })
 
     def close(self) -> None:
         self._http.close()

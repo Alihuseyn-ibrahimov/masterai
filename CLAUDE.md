@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2843 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2858 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -726,6 +726,11 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
   Notion-da Status-u dəyişir (integration-da «Update content» icazəsi lazımdır, yoxsa 502 + izah).
   `TELEGRAM_GROUP_CHAT_ID` varsa tələbə qrupuna yalnız ortalama + ilk üçlük gedir; qrupda bot yalnız
   `/id`-ə cavab verir.
+- **Tələbə hesabları (bot):** `/devet` dəvət kodlu qeydiyyat linki, yeni qoşulma istəkləri «Təsdiqlə/Rədd et»
+  düyməsi ilə bir dəfə gəlir (`notified` state-də), `/istekler`.
+- **AI qaralamaları (bot, `telegram_bot/drafts.py`):** Notion dərs səhifəsinin linki + «N-ci dərs» → səhifə
+  mətni (alt səhifələr YOX) → mövcud pipeline → Notion-a `Qaralama` (`Açar = ai{N}-{hash}`) → hər sual
+  «Təsdiq»(Hazır)/«Arxiv» düyməsi ilə. Tələ: `"İ".lower()` nöqtəli birləşmə verir, müqayisədə İ→i, I→ı.
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 
