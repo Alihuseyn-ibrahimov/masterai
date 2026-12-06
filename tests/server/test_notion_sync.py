@@ -132,7 +132,7 @@ def test_notion_config_requires_both_keys():
 # ---- Notion klienti ------------------------------------------------------
 
 
-def _transport(pages, page_size=2, seen=None, database_id=None):
+def _transport(pages, page_size=2, seen=None, database_id=None, writable=True):
     def handler(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request)
@@ -141,15 +141,29 @@ def _transport(pages, page_size=2, seen=None, database_id=None):
         path = request.url.path
         if database_id and path == f"/v1/databases/{database_id}":
             return httpx.Response(200, json={"data_sources": [{"id": _SOURCE, "name": "x"}]})
+        if request.method == "PATCH" and path.startswith("/v1/pages/"):
+            if not writable:
+                return httpx.Response(403, json={"message": "Insufficient permissions"})
+            page = next(p for p in pages if p["id"] == path.rsplit("/", 1)[1])
+            page["properties"]["Status"]["select"] = json.loads(request.content)["properties"]["Status"]["select"]
+            return httpx.Response(200, json=page)
         if path != f"/v1/data_sources/{_SOURCE}/query":
             return httpx.Response(404, json={"message": "not found"})
         body = json.loads(request.content)
+        wanted = ((body.get("filter") or {}).get("rich_text") or {}).get("equals")
+        if wanted is not None:
+            hits = [p for p in pages if _text_of(p["properties"]["Açar"]) == wanted]
+            return httpx.Response(200, json={"results": hits, "has_more": False, "next_cursor": None})
         start = int(body.get("start_cursor") or 0)
         chunk = pages[start:start + page_size]
         more = start + page_size < len(pages)
         return httpx.Response(200, json={"results": chunk, "has_more": more,
                                          "next_cursor": str(start + page_size) if more else None})
     return httpx.MockTransport(handler)
+
+
+def _text_of(prop):
+    return "".join(part["plain_text"] for part in prop["rich_text"])
 
 
 def test_client_pages_through_all_rows():
@@ -283,3 +297,39 @@ def test_sync_502_when_notion_fails(env):
 
 def test_sync_is_teacher_only(env):
     assert _sync(env, user=env["student"]).status_code == 403
+
+
+# ---- Status dəyişmə (bot «Arxiv et») --------------------------------------
+
+
+def test_status_endpoint_archives_row_and_next_sync_drops_it(env):
+    env["state"]["pages"] = [_page("q2-01"), _page("q2-02"), _page("q2-03")]
+    bank = _sync(env).json()["lessons"][0]["question_set"]
+    resp = env["client"].post("/live/notion/questions/q2-02/status", json={"status": "Arxiv"},
+                              headers=_auth(env["teacher"]))
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"key": "q2-02", "status": "Arxiv", "updated": 1}
+    assert env["state"]["pages"][1]["properties"]["Status"]["select"] == {"name": "Arxiv"}
+    _sync(env)
+    assert len(env["question_sets"].list_questions(bank["id"])) == 2
+
+
+def test_status_endpoint_errors(env):
+    env["state"]["pages"] = [_page("q2-01")]
+    post = lambda key, user=None, body=None: env["client"].post(  # noqa: E731
+        f"/live/notion/questions/{key}/status", json=body or {"status": "Arxiv"},
+        headers=_auth(user or env["teacher"]))
+    assert post("yoxdur").status_code == 404
+    assert post("q2-01", body={"status": "Sil"}).status_code == 422
+    assert post("q2-01", user=env["student"]).status_code == 403
+    env["state"]["config"] = None
+    assert post("q2-01").status_code == 503
+
+
+def test_status_endpoint_explains_missing_write_permission(env):
+    env["state"]["pages"] = [_page("q2-01")]
+    app.dependency_overrides[get_notion_client_factory] = lambda: (
+        lambda token: NotionClient(token, transport=_transport(env["state"]["pages"], writable=False)))
+    resp = env["client"].post("/live/notion/questions/q2-01/status", json={"status": "Arxiv"},
+                              headers=_auth(env["teacher"]))
+    assert resp.status_code == 502 and "Update content" in resp.json()["detail"]

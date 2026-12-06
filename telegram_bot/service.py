@@ -34,6 +34,13 @@ class BotClient(MasterAIClient):
 
 
 @dataclass(frozen=True)
+class Result:
+    text: str
+    flagged: list[dict]
+    group_text: str
+
+
+@dataclass(frozen=True)
 class Launch:
     session_id: int
     chat_id: int
@@ -110,6 +117,31 @@ class QuizService:
                 return None
             raise BotError(f"Hesabat oxunmadı: {exc}") from None
 
+    def insights(self, session_id: int) -> dict | None:
+        """Mövzu təhlili; alınmasa `None` (nəticə mesajı onsuz da gedir)."""
+        try:
+            return self.client.call("GET", f"/live/sessions/{session_id}/insights")
+        except MasterAIError:
+            return None
+
+    def result(self, session_id: int, title: str) -> "Result | None":
+        """Bitmiş sessiyanın nəticəsi + mentor təhlili; bitməyibsə `None`."""
+        report = self.report(session_id)
+        if report is None:
+            return None
+        text = format_report(title, report)
+        insights = self.insights(session_id) if report.get("rankings") else None
+        extra = format_insights(insights)
+        return Result(text=f"{text}\n\n{extra}" if extra else text,
+                      flagged=(insights or {}).get("flagged") or [],
+                      group_text=format_group_summary(title, report))
+
+    def set_status(self, key: str, status: str) -> None:
+        try:
+            self.client.call("POST", f"/live/notion/questions/{key}/status", json={"status": status})
+        except MasterAIError as exc:
+            raise BotError(f"Notion-da dəyişmədi: {exc}") from None
+
     # ---- mətnlər -----------------------------------------------------
 
     def student_link(self, pin: str) -> str:
@@ -175,4 +207,64 @@ def format_report(title: str, report: dict) -> str:
         for q in hardest:
             pct = round(100 * q["correct_count"] / q["total_answers"])
             lines.append(f"{q['index'] + 1}) {pct}% düzgün - {_short(q['question'])}")
+    return "\n".join(lines)
+
+
+MAX_STUDENT_LINES = 15
+
+
+def _topic_label(row: dict) -> str:
+    return f"Dərs {row['lesson']} · {row['topic']}" if row.get("lesson") else row["topic"]
+
+
+def format_insights(insights: dict | None) -> str:
+    """Mentor üçün: hansı mövzunu təkrar izah etməli, kim nədə zəifdir."""
+    if not insights:
+        return ""
+    lines = ["Mentor dərsi üçün:"]
+    reteach = insights.get("reteach") or []
+    if reteach:
+        lines.append("Təkrar izah et (sinif 60%-dən az):")
+        lines += [f"• {_topic_label(t)} - {t['percent']}% ({t['correct']}/{t['answers']} cavab)"
+                  for t in reteach[:5]]
+    else:
+        lines.append("Bütün mövzular 60%-dən yuxarıdır, təkrar izah lazım deyil.")
+    weak = [s for s in insights.get("students") or [] if s.get("weak_topics")]
+    if weak:
+        lines += ["", "Kim nədə zəifdir:"]
+        for s in weak[:MAX_STUDENT_LINES]:
+            topics = ", ".join(f"{w['topic']} ({w['correct']}/{w['answers']})" for w in s["weak_topics"][:3])
+            lines.append(f"• {s['display_name']}: {topics}")
+        if len(weak) > MAX_STUDENT_LINES:
+            lines.append(f"…və daha {len(weak) - MAX_STUDENT_LINES} tələbə")
+    return "\n".join(lines)
+
+
+REASONS = {
+    "nobody_correct": "heç kim düzgün cavab vermədi - cavab açarını yoxla",
+    "distractor_wins": "çoxu səhv variantı seçdi - o variant da doğru ola bilər, ya sual çaşdırır",
+}
+
+
+def format_flag(flag: dict) -> str:
+    """Yoxlanmalı sual üçün ayrıca mesaj (altında «Arxiv et» düyməsi)."""
+    lines = [f"Yoxla: {flag.get('key') or 'açarsız sual'}", _short(flag["question"], 300),
+             f"Səbəb: {REASONS.get(flag['reason'], flag['reason'])}",
+             f"Düzgün: {flag.get('correct_letter') or '?'} · {flag['correct']}/{flag['answers']} düzgün"]
+    if flag.get("top_wrong_letter"):
+        lines.append(f"Ən çox seçilən səhv: {flag['top_wrong_letter']} ({flag['top_wrong_count']} nəfər)")
+    return "\n".join(lines)
+
+
+def format_group_summary(title: str, report: dict) -> str:
+    """Tələbə qrupu üçün: yalnız ümumi faiz və ilk üçlük (fərdi səhvlər YOX)."""
+    total = report.get("total_questions") or 0
+    rankings = [r for r in report.get("rankings") or [] if r.get("score") is not None]
+    if not rankings or not total:
+        return ""
+    avg = round(100 * sum(r["score"] for r in rankings) / (len(rankings) * total))
+    medals = ["🥇", "🥈", "🥉"]
+    lines = [f"Quiz bitdi: {title}", f"{len(rankings)} nəfər qatıldı, sinfin ortalaması {avg}%.", ""]
+    lines += [f"{medals[i]} {r['display_name']} - {r['score']}/{total}" for i, r in enumerate(rankings[:3])]
+    lines += ["", "Hamıya təşəkkürlər, növbəti dərsdə görüşərik!"]
     return "\n".join(lines)

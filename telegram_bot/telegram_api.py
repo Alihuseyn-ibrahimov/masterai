@@ -1,4 +1,4 @@
-"""Telegram Bot API-nin bizə lazım olan iki metodu (long polling).
+"""Telegram Bot API-nin bizə lazım olan metodları (long polling + inline düymələr).
 
 Kitabxana yoxdur: httpx kifayətdir və `transport` testdə saxta serverdir.
 Token URL-in içindədir - ona görə xəta mətnlərində URL ÇAP OLUNMUR.
@@ -35,15 +35,26 @@ class TelegramAPI:
         return data["result"]
 
     def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict]:
-        payload: dict = {"timeout": timeout, "allowed_updates": ["message"]}
+        payload: dict = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
         if offset is not None:
             payload["offset"] = offset
         return list(self._call("getUpdates", payload))
 
-    def send_message(self, chat_id: int, text: str) -> None:
+    def send_message(self, chat_id: int, text: str, buttons: list[list[tuple[str, str]]] | None = None) -> None:
         # Düz mətn: parse_mode yoxdur, ona görə sual mətnindəki `<`, `*` qırılmır.
-        self._call("sendMessage", {"chat_id": chat_id, "text": text[:4000],
-                                   "disable_web_page_preview": True})
+        payload: dict = {"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True}
+        if buttons:
+            payload["reply_markup"] = {"inline_keyboard": [
+                [{"text": label, "callback_data": data[:64]} for label, data in row] for row in buttons]}
+        self._call("sendMessage", payload)
+
+    def answer_callback(self, callback_id: str, text: str = "") -> None:
+        self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:200]})
+
+    def clear_buttons(self, chat_id: int, message_id: int) -> None:
+        """Düymə bir dəfə basılsın: basılandan sonra mesajdan silinir."""
+        self._call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id,
+                                              "reply_markup": {"inline_keyboard": []}})
 
     def close(self) -> None:
         self._http.close()

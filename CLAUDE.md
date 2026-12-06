@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2824 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2843 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -717,6 +717,15 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
   bitəndə nəticəni özü yazır (izlənən sessiyalar `TELEGRAM_BOT_STATE_PATH`-dədir). Sessiyanı müəllim proyektorda
   özü başladır. Yalnız `TELEGRAM_ALLOWED_USER_IDS`. Token yoxdursa deploy botu qurmur. **Tələ:** systemd
   `EnvironmentFile` sətir sonundakı `# şərh`-i dəyərə qatır; `httpx` INFO jurnalı tokenli URL yazır (söndürülüb).
+
+- **Quizdən sonra mentor təhlili (botda):** `GET /live/sessions/{id}/insights` (`server/session_insights.py`,
+  saf funksiya, cavablardan HƏR DƏFƏ hesablanır - saxlanmış hesabata sahə əlavə edilmədi): mövzu üzrə faiz
+  (mövzu = «Dərs N · Mövzu»), tələbənin zəif mövzuları (<50%, ən azı bir səhv), sinfin <60% aldığı mövzular
+  və şübhəli suallar (≥3 cavab: heç kim düzgün deyil və ya bir səhv variant düzgündən çox VƏ yarıdan çox).
+  Bot şübhəli sualı «Arxiv et»/«Saxla» düyməsi ilə göndərir → `POST /live/notion/questions/{key}/status`
+  Notion-da Status-u dəyişir (integration-da «Update content» icazəsi lazımdır, yoxsa 502 + izah).
+  `TELEGRAM_GROUP_CHAT_ID` varsa tələbə qrupuna yalnız ortalama + ilk üçlük gedir; qrupda bot yalnız
+  `/id`-ə cavab verir.
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 

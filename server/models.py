@@ -319,6 +319,16 @@ class NotionSkippedRow(BaseModel):
     error: str
 
 
+class NotionStatusRequest(BaseModel):
+    status: Literal["Hazır", "Qaralama", "Arxiv"]
+
+
+class NotionStatusResult(BaseModel):
+    key: str
+    status: str
+    updated: int
+
+
 class NotionSyncResult(BaseModel):
     lessons: list[NotionSyncLesson]
     # Hazır sualı olmayan dərslər (hamısı Qaralama/Arxiv) - bankına toxunulmur.
@@ -469,6 +479,58 @@ class LiveSessionReport(BaseModel):
     rankings: list[LiveRankingRow]
     per_question: list[LiveQuestionReport]
     by_difficulty: list[DifficultyStat] = []
+
+
+class InsightTopic(BaseModel):
+    lesson: int | None
+    topic: str
+    question_count: int
+    correct: int
+    answers: int
+    percent: int | None
+
+
+class InsightWeakTopic(BaseModel):
+    lesson: int | None
+    topic: str
+    correct: int
+    answers: int
+
+
+class InsightStudent(BaseModel):
+    participant_id: int
+    user_id: int | None
+    display_name: str
+    answered: int
+    correct: int
+    percent: int | None
+    weak_topics: list[InsightWeakTopic]
+
+
+class FlaggedQuestion(BaseModel):
+    """`reason`: `nobody_correct` (açar səhv ola bilər) və ya `distractor_wins`
+    (bir səhv variant düzgündən çox seçilib). `key` Notion-dakı «Açar»dır."""
+
+    index: int
+    key: str | None
+    question: str
+    reason: Literal["nobody_correct", "distractor_wins"]
+    correct: int
+    answers: int
+    correct_letter: str | None
+    top_wrong_letter: str | None
+    top_wrong_count: int
+
+
+class LiveSessionInsights(BaseModel):
+    """Mentor üçün: mövzu üzrə nəticə (ən zəif əvvəl), tələbələrin zəif
+    mövzuları və sinfin <60% aldığı, təkrar izah olunmalı mövzular."""
+
+    session_id: int
+    topics: list[InsightTopic]
+    students: list[InsightStudent]
+    reteach: list[InsightTopic]
+    flagged: list[FlaggedQuestion] = []
 
 
 class CreateHomeworkAssignmentRequest(BaseModel):
