@@ -11,11 +11,13 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from server.notion_sync import NotionClient, notion_config
 from telegram_bot.drafts import DraftError, DraftService, format_draft, parse_draft_request
 from telegram_bot.parse import parse_request
+from telegram_bot.reminders import format_group_reminder, format_reminder, parse_schedule, upcoming
 from telegram_bot.service import BotClient, BotError, QuizService, format_flag, format_lessons
 from telegram_bot.telegram_api import TelegramAPI, TelegramError
 
@@ -58,6 +60,10 @@ class BotConfig:
     state_path: Path | None = None
     # Tələbə qrupu: quiz bitəndə ümumi faiz + ilk üçlük ora gedir (boşdursa getmir).
     group_chat: int | None = None
+    # Dərsdən neçə dəqiqə əvvəl xatırlatsın (0 = söndürülüb) və sabit həftəlik cədvəl.
+    remind_minutes: int = 60
+    schedule: tuple = ()
+    group_reminder: bool = False
 
     @classmethod
     def from_env(cls, env=os.environ) -> "BotConfig":
@@ -70,7 +76,13 @@ class BotConfig:
         state = env.get("TELEGRAM_BOT_STATE_PATH", "").strip()
         raw_group = env.get("TELEGRAM_GROUP_CHAT_ID", "").split("#")[0].strip()
         group = int(raw_group) if raw_group.lstrip("-").isdigit() else None
-        return cls(group_chat=group, token=token, allowed=allowed, api=env.get("MASTERAI_API") or DEFAULT_API,
+        raw_minutes = env.get("TELEGRAM_REMIND_MINUTES", "").split("#")[0].strip()
+        reminder = dict(
+            remind_minutes=int(raw_minutes) if raw_minutes.isdigit() else 60,
+            schedule=tuple(parse_schedule(env.get("TELEGRAM_LESSON_SCHEDULE"))),
+            group_reminder=env.get("TELEGRAM_GROUP_REMINDER", "").split("#")[0].strip().lower() in ("1", "true", "yes"),
+        )
+        return cls(**reminder, group_chat=group, token=token, allowed=allowed, api=env.get("MASTERAI_API") or DEFAULT_API,
                    site=(env.get("SITE_URL") or DEFAULT_SITE), chat_name=env.get("TELEGRAM_QUIZ_CHAT") or "Afina",
                    email=env.get("MASTERAI_EMAIL"), password=env.get("MASTERAI_PASSWORD"),
                    state_path=Path(state) if state else None)
@@ -86,6 +98,8 @@ class State:
     last: dict | None = None
     # «qrup:istifadəçi» → ad: müəllimə artıq göstərilmiş qoşulma istəkləri.
     notified: dict[str, str] = field(default_factory=dict)
+    # Xatırladılmış dərslər: açar → epoch (iki gündən köhnələri silinir).
+    reminded: dict[str, float] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | None) -> "State":
@@ -93,7 +107,7 @@ class State:
             try:
                 raw = json.loads(path.read_text("utf-8"))
                 return cls(raw.get("offset"), raw.get("watches") or {}, raw.get("last"),
-                           raw.get("notified") or {})
+                           raw.get("notified") or {}, raw.get("reminded") or {})
             except (ValueError, OSError):
                 logger.warning("bot state oxunmadı, sıfırdan başlayır")
         return cls()
@@ -102,7 +116,7 @@ class State:
         if path:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"offset": self.offset, "watches": self.watches, "last": self.last,
-                                      "notified": self.notified}), "utf-8")
+                                      "notified": self.notified, "reminded": self.reminded}), "utf-8")
             tmp.replace(path)
 
 
@@ -219,6 +233,19 @@ class Bot:
             return
         if action in ("ok", "no"):
             self._decide(query, chat_id, key, approve=action == "ok")
+            return
+        if action == "quiz":
+            self._answer_safe(query["id"], "Hazırlanır")
+            try:
+                self.telegram.clear_buttons(chat_id, message["message_id"])
+            except (TelegramError, KeyError):
+                pass
+            try:
+                answer = self.reply(chat_id, key)
+            except BotError as exc:
+                answer = str(exc)
+            if answer:
+                self._send_safe(chat_id, answer)
             return
         if action == "hw":
             self._followup(query, chat_id, key)
@@ -352,6 +379,7 @@ class Bot:
             return
         self._last_watch = now
         self.check_requests()
+        self.check_reminders(now)
         changed = False
         for sid, watch in list(self.state.watches.items()):
             try:
@@ -366,6 +394,29 @@ class Bot:
                 changed = True
         if changed:
             self.state.save(self.config.state_path)
+
+    def check_reminders(self, now: float) -> int:
+        """Yaxınlaşan dərs üçün müəllimə (və istəsə qrupa) bir dəfə xatırlatma."""
+        if self.config.remind_minutes <= 0:
+            return 0
+        moment = datetime.fromtimestamp(now, timezone.utc)
+        lessons = self.service.lessons() if self.service else []
+        items = [u for u in upcoming(moment, lessons, list(self.config.schedule),
+                                     timedelta(minutes=self.config.remind_minutes))
+                 if u.key not in self.state.reminded]
+        for item in items:
+            buttons = [[("Son 3 dərsdən quiz", "quiz:son 3 dərs"), ("Bütün dərslərdən", "quiz:bütün dərslər")]]
+            for user_id in sorted(self.config.allowed):
+                self._send_safe(user_id, format_reminder(item, moment), buttons)
+            if self.config.group_reminder and self.config.group_chat:
+                self._send_safe(self.config.group_chat, format_group_reminder(item, self.config.site))
+            self.state.reminded[item.key] = now
+        old = [key for key, at in self.state.reminded.items() if now - at > 2 * 86400]
+        for key in old:
+            del self.state.reminded[key]
+        if items or old:
+            self.state.save(self.config.state_path)
+        return len(items)
 
     def _send_safe(self, chat_id: int, text: str, buttons=None) -> None:
         try:

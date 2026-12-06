@@ -523,3 +523,11 @@ def test_followup_refuses_when_no_mistakes(env, tmp_path):
     assert not env["service"].result(launch.session_id, launch.title).has_mistakes
     with pytest.raises(BotError, match="ən az 3 sual"):
         env["service"].followup(launch.session_id)
+
+
+def test_reminder_quiz_button_launches_quiz(env, tmp_path):
+    bot = _bot(env, tmp_path, [_callback(1, "quiz:son 2 dərs")])
+    bot.poll_once()
+    assert bot.telegram.answered[0] == ("cb1", "Hazırlanır")
+    assert any("PIN:" in t for _, t in bot.telegram.sent)
+    assert len(bot.state.watches) == 1

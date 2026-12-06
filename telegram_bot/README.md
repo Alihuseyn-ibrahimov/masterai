@@ -77,3 +77,12 @@ Quiz bitəndə, səhv cavab varsa, bot «Ev tapşırığı ver» düyməsi gönd
 (`POST /live/sessions/{id}/followup`) səhv olunan sualları + eyni mövzuların quizdə olmayan suallarını
 (10 sual) yeni banka yığır və sinfə 3 günlük ev tapşırığı kimi verir; sinif çatına bildiriş düşür.
 Hər tələbənin öz zəif yerləri üçün saytda «Zəif yerlərimi məşq et» (adaptiv test) artıq var.
+
+## Dərsdən əvvəl xatırlatma
+
+Bot dəqiqədə bir yoxlayır: sinfin MasterAI-də planlanmış dərsi (`/chats/{id}/lessons`) və ya `.env`-dəki
+sabit cədvəl (`TELEGRAM_LESSON_SCHEDULE=2 19:00,5 19:00`, 1 = bazar ertəsi, Bakı vaxtı)
+`TELEGRAM_REMIND_MINUTES` (defolt 60, 0 = söndür) ərzində başlayırsa, müəllimə BİR dəfə yazır:
+«Dərsdən əvvəl quiz hazırlayımmı?» + «Son 3 dərsdən quiz» / «Bütün dərslərdən» düymələri (adi quiz
+sorğusu ilə eyni axın). `TELEGRAM_GROUP_REMINDER=true` olsa tələbə qrupuna da qısa xəbər gedir.
+Xatırladılan açarlar state-də 2 gün saxlanır.

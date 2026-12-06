@@ -153,6 +153,14 @@ class QuizService:
         return (f"Ev tapşırığı verildi: «{data['title']}» ({parts}), son tarix {day}. "
                 "Sinif çatına bildiriş düşdü; nəticəni saytda Hesabatlar → Ev tapşırıqlarında görərsən.")
 
+    def lessons(self) -> list[dict]:
+        """Sinfin MasterAI-dəki dərsləri (xatırlatma üçün); alınmasa boş."""
+        try:
+            chat = self.find_chat()
+            return self.client.call("GET", f"/chats/{chat['id']}/lessons")
+        except (BotError, MasterAIError):
+            return []
+
     # ---- tələbə hesabları -------------------------------------------
 
     def invite_text(self) -> str:
