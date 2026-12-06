@@ -136,6 +136,45 @@ class QuizService:
                       flagged=(insights or {}).get("flagged") or [],
                       group_text=format_group_summary(title, report))
 
+    # ---- tələbə hesabları -------------------------------------------
+
+    def invite_text(self) -> str:
+        """Tələbələrə göndəriləcək qeydiyyat linki (sinfin dəvət kodu ilə)."""
+        chat = self.find_chat()
+        code = chat.get("invite_code")
+        if not code:
+            raise BotError(f"«{chat.get('name')}» sinfinin dəvət kodu görünmür: kodu yalnız sinfi "
+                           "yaradan müəllim görür. Bot həmin hesabla işləməlidir (MASTERAI_EMAIL).")
+        return (
+            "Bunu tələbələrə göndər:\n\n"
+            f"MasterAI-da qeydiyyat: {self.site_url}/qeydiyyat.html?code={code}\n"
+            f"Kod: {code}\n"
+            "Bir dəfə qeydiyyatdan keç, sonra quiz linkini daxil olmuş halda aç: nəticələrin, "
+            "XP-n və zəif mövzuların yadda qalacaq.\n\n"
+            "Hər yeni qeydiyyat üçün sənə «Təsdiqlə» düyməsi gələcək."
+        )
+
+    def pending_requests(self) -> tuple[dict, list[dict]]:
+        chat = self.find_chat()
+        try:
+            rows = self.client.call("GET", f"/chats/{chat['id']}/join-requests")
+        except MasterAIError as exc:
+            raise BotError(f"Qoşulma istəkləri oxunmadı: {exc}") from None
+        return chat, rows
+
+    def decide_request(self, chat_id: int, user_id: int, approve: bool) -> bool:
+        try:
+            if approve:
+                done = self.client.call("POST", f"/chats/{chat_id}/join-requests/approve",
+                                        json={"user_ids": [user_id]})
+                return user_id in done.get("approved_user_ids", [])
+            self.client.call("POST", f"/chats/{chat_id}/join-requests/{user_id}/decline", json={})
+            return True
+        except MasterAIError as exc:
+            if str(exc).startswith("404"):
+                return False
+            raise BotError(f"İstək dəyişmədi: {exc}") from None
+
     def set_status(self, key: str, status: str) -> None:
         try:
             self.client.call("POST", f"/live/notion/questions/{key}/status", json={"status": status})
@@ -221,7 +260,13 @@ def format_insights(insights: dict | None) -> str:
     """Mentor üçün: hansı mövzunu təkrar izah etməli, kim nədə zəifdir."""
     if not insights:
         return ""
-    lines = ["Mentor dərsi üçün:"]
+    lines = []
+    students = insights.get("students") or []
+    guests = sum(1 for s in students if not s.get("user_id"))
+    if students and guests:
+        lines += [f"Hesabla: {len(students) - guests}, qonaq (PIN, nəticəsi yadda qalmır): {guests}. "
+                  "Qeydiyyat linki: /devet", ""]
+    lines.append("Mentor dərsi üçün:")
     reteach = insights.get("reteach") or []
     if reteach:
         lines.append("Təkrar izah et (sinif 60%-dən az):")
