@@ -21,6 +21,13 @@ nə edəcəyini deyir. `TELEGRAM_GROUP_CHAT_ID` varsa tələbə qrupuna yalnız 
 üçlük gedir (fərdi səhvlər getmir). Qrupun ID-si: botu qrupa əlavə et, qrupda `/id` yaz.
 Qrupda bot başqa heç bir əmrə cavab vermir.
 
+**Tələbə hesabları:** `/devet` sinfin dəvət kodu ilə qeydiyyat linkini verir
+(`qeydiyyat.html?code=`, kodu yalnız sinfi yaradan görür - bot həmin müəllim hesabı ilə işləməlidir).
+Qeydiyyatdan keçən tələbə sinfə qoşulma İSTƏYİ göndərir; bot dəqiqədə bir yoxlayır və hər yeni
+istəyi «Təsdiqlə» / «Rədd et» düyməsi ilə bir dəfə göstərir (`notified` state-də). `/istekler`
+gözləyənləri yenidən göstərir. Daxil olmuş tələbə PIN linkini açanda hesabla qoşulur və nəticəsi
+tarixçəyə, XP-yə, zəif mövzulara düşür; təhlil mesajı hesabla/qonaq sayını yazır.
+
 Sessiyanı **müəllim özü başladır** (proyektor ekranında «Başlat»): tələbələrin qoşulmasını
 gözləmək lazımdır, bot bunu bilə bilməz.
 
@@ -36,7 +43,7 @@ gözləmək lazımdır, bot bunu bilə bilməz.
 | `bütün dərslər` | hamısı |
 
 `N sual` sayı verir (3-30, defolt 12). Notion-da «Hazır» sualı olmayan dərs atlanır və bot bunu deyir.
-Əmrlər: `/dersler`, `/netice`, `/id`, `/help`.
+Əmrlər: `/dersler`, `/netice`, `/devet`, `/istekler`, `/id`, `/help`.
 
 ## Təhlükəsizlik
 

@@ -7,10 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.app import (
-    app, get_chat_store, get_live_session_store, get_notion_client_factory, get_notion_config,
+    app, get_chat_join_request_store, get_chat_store, get_live_session_store, get_notion_client_factory, get_notion_config,
     get_question_set_store, get_token_secret, get_user_store,
 )
 from server.auth import hash_password
+from server.chat_join_request_store import ChatJoinRequestStore
 from server.chat_store import ChatStore
 from server.live_session_store import LiveSessionStore
 from server.notion_sync import NotionClient, NotionConfig
@@ -76,12 +77,14 @@ def test_lessons_label():
 def env():
     users, chats, banks, sessions = UserStore(":memory:"), ChatStore(":memory:"), QuestionSetStore(":memory:"), \
         LiveSessionStore(":memory:")
+    requests = ChatJoinRequestStore(":memory:")
     pages = [_page(f"q2-{i:02d}", lesson=2) for i in range(1, 9)] + \
             [_page(f"q3-{i:02d}", lesson=3) for i in range(1, 13)] + \
             [_page("q4-01", lesson=4, status="Qaralama")]
     for dep, value in {
         get_user_store: users, get_chat_store: chats, get_question_set_store: banks,
         get_live_session_store: sessions, get_token_secret: _SECRET,
+        get_chat_join_request_store: requests,
         get_notion_config: NotionConfig("tok", _SOURCE, "informatika"),
         get_notion_client_factory: lambda token: NotionClient(token, transport=_transport(pages, page_size=100)),
     }.items():
@@ -95,7 +98,8 @@ def env():
     http = TestClient(app)
     client = BotClient("http://testserver", email="mentor@x.az", password="sirr-12345", http=http)
     service = QuizService(client, chat_name="afina", site_url=_SITE)
-    yield {"service": service, "chat": chat, "sessions": sessions, "banks": banks, "client": client}
+    yield {"service": service, "chat": chat, "sessions": sessions, "banks": banks, "client": client,
+           "users": users, "chats": chats, "requests": requests}
     app.dependency_overrides.clear()
 
 
@@ -429,3 +433,58 @@ def test_telegram_api_sends_inline_buttons():
     assert seen[0]["reply_markup"] == {"inline_keyboard": [[{"text": "Arxiv et", "callback_data": "arx:q2-01"}]]}
     assert seen[1] == {"callback_query_id": "cb", "text": "ok"}
     assert "callback_query" in seen[2]["allowed_updates"]
+
+
+# ---- Tələbə hesabları ------------------------------------------------------
+
+
+def test_invite_text_has_registration_link(env):
+    text = env["service"].invite_text()
+    code = env["chats"].get(env["chat"]["id"])["invite_code"]
+    assert f"{_SITE}/qeydiyyat.html?code={code}" in text and code
+
+
+def _student(env, name, email):
+    student = env["users"].create_student(email, hash_password("sirr-12345"), name,
+                                          course_id=env["users"].get_by_id(1)["course_id"])
+    env["requests"].request(chat_id=env["chat"]["id"], user_id=student["id"])
+    return student
+
+
+def test_join_requests_are_pushed_once_and_approved_by_button(env, tmp_path):
+    aysel = _student(env, "Aysel", "aysel@x.az")
+    murad = _student(env, "Murad", "murad@x.az")
+    bot = _bot(env, tmp_path, [])
+    assert bot.check_requests() == 2
+    texts = [t for _, t in bot.telegram.sent]
+    assert any("Aysel" in t for t in texts) and bot.telegram.buttons[0][0][0][0] == "Təsdiqlə"
+    assert bot.check_requests() == 0  # ikinci dəfə göndərilmir
+
+    key_a, key_m = f"{env['chat']['id']}:{aysel['id']}", f"{env['chat']['id']}:{murad['id']}"
+    bot.telegram.updates = [_callback(1, f"ok:{key_a}"), _callback(2, f"no:{key_m}"), _callback(3, f"ok:{key_a}")]
+    bot.poll_once()
+    assert aysel["id"] in env["chats"].list_member_ids(env["chat"]["id"])
+    assert murad["id"] not in env["chats"].list_member_ids(env["chat"]["id"])
+    sent = [t for _, t in bot.telegram.sent[2:]]
+    assert sent[:2] == ["Aysel sinfə əlavə olundu.", "Murad rədd edildi."]
+    assert "istək artıq yoxdur" in sent[2]
+    saved = json.loads((tmp_path / "bot.json").read_text("utf-8"))
+    assert saved["notified"] == {}
+
+
+def test_requests_command(env, tmp_path):
+    bot = _bot(env, tmp_path, [_msg(1, "/istekler")])
+    bot.poll_once()
+    assert bot.telegram.sent[-1][1] == "Təsdiq gözləyən tələbə yoxdur."
+    _student(env, "Leyla", "leyla@x.az")
+    bot.telegram.updates = [_msg(2, "/istekler"), _msg(3, "/istekler")]
+    bot.poll_once()
+    assert sum("Leyla" in t for _, t in bot.telegram.sent) == 2  # əl ilə soruşanda yenə göstərilir
+
+
+def test_insights_show_guest_count():
+    from telegram_bot.service import format_insights
+    text = format_insights({"reteach": [], "students": [
+        {"display_name": "A", "user_id": 5, "weak_topics": []},
+        {"display_name": "B", "user_id": None, "weak_topics": []}]})
+    assert text.startswith("Hesabla: 1, qonaq (PIN, nəticəsi yadda qalmır): 1")

@@ -34,6 +34,8 @@ HELP = (
     "Bot Notion-u yeniləyir, quizi yığır, canlı sessiyanı açır və PIN göndərir. "
     "Defolt 12 sual.\n\n"
     "/dersler - Notion-da hansı dərslərin sualı var\n"
+    "/devet - tələbələr üçün qeydiyyat linki\n"
+    "/istekler - təsdiq gözləyən tələbələr\n"
     "/netice - son quizin nəticəsi\n"
     "/id - Telegram ID-n"
 )
@@ -77,13 +79,16 @@ class State:
     # session_id (str, JSON açarı) → {"chat": telegram çatı, "title": ..., "since": epoch}
     watches: dict[str, dict] = field(default_factory=dict)
     last: dict | None = None
+    # «qrup:istifadəçi» → ad: müəllimə artıq göstərilmiş qoşulma istəkləri.
+    notified: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | None) -> "State":
         if path and path.exists():
             try:
                 raw = json.loads(path.read_text("utf-8"))
-                return cls(raw.get("offset"), raw.get("watches") or {}, raw.get("last"))
+                return cls(raw.get("offset"), raw.get("watches") or {}, raw.get("last"),
+                           raw.get("notified") or {})
             except (ValueError, OSError):
                 logger.warning("bot state oxunmadı, sıfırdan başlayır")
         return cls()
@@ -91,7 +96,8 @@ class State:
     def save(self, path: Path | None) -> None:
         if path:
             tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"offset": self.offset, "watches": self.watches, "last": self.last}), "utf-8")
+            tmp.write_text(json.dumps({"offset": self.offset, "watches": self.watches, "last": self.last,
+                                      "notified": self.notified}), "utf-8")
             tmp.replace(path)
 
 
@@ -138,6 +144,11 @@ class Bot:
             return f"Telegram ID-n: {chat_id}"
         if command in ("/dersler", "/ders"):
             return format_lessons(self.service.sync())
+        if command in ("/devet", "/dəvət"):
+            return self.service.invite_text()
+        if command in ("/istekler", "/istəklər"):
+            count = self.check_requests(force=True, chat_id=chat_id)
+            return "" if count else "Təsdiq gözləyən tələbə yoxdur."
         if command in ("/netice", "/natice"):
             if not self.state.last:
                 return "Hələ bot ilə quiz açılmayıb."
@@ -178,6 +189,9 @@ class Bot:
         if user_id not in self.config.allowed or chat_id is None or not key:
             self._answer_safe(query.get("id"), "")
             return
+        if action in ("ok", "no"):
+            self._decide(query, chat_id, key, approve=action == "ok")
+            return
         if action == "keep":
             self._answer_safe(query["id"], "Saxlanıldı")
             reply = f"{key} saxlanıldı."
@@ -199,6 +213,59 @@ class Bot:
             pass
         self._send_safe(chat_id, reply)
 
+    def _decide(self, query: dict, chat_id: int, key: str, *, approve: bool) -> None:
+        group_id, _, uid = key.partition(":")
+        if not (group_id.isdigit() and uid.isdigit()):
+            self._answer_safe(query["id"], "")
+            return
+        try:
+            done = self.service.decide_request(int(group_id), int(uid), approve)
+        except BotError as exc:
+            self._answer_safe(query["id"], "Alınmadı")
+            self._send_safe(chat_id, str(exc))
+            return
+        self._answer_safe(query["id"], "Təsdiqləndi" if approve else "Rədd edildi")
+        try:
+            self.telegram.clear_buttons(chat_id, query["message"]["message_id"])
+        except (TelegramError, KeyError):
+            pass
+        name = self.state.notified.pop(key, None) or "Tələbə"
+        self.state.save(self.config.state_path)
+        if not done:
+            self._send_safe(chat_id, f"{name}: istək artıq yoxdur (saytda həll olunub).")
+        else:
+            self._send_safe(chat_id, f"{name} sinfə əlavə olundu." if approve else f"{name} rədd edildi.")
+
+    # ---- qoşulma istəkləri --------------------------------------------
+
+    def check_requests(self, *, force: bool = False, chat_id: int | None = None) -> int:
+        """Yeni qoşulma istəklərini müəllimə düymə ilə göndərir. Bir istək bir dəfə.
+        Dövrdə `check_watches` ilə eyni ritmdə (dəqiqədə bir) çağırılır."""
+        targets = [chat_id] if chat_id is not None else sorted(self.config.allowed)
+        if not targets:
+            return 0
+        try:
+            group, rows = self.service.pending_requests()
+        except BotError as exc:
+            if force:
+                raise
+            logger.warning("qoşulma istəkləri: %s", exc)
+            return 0
+        sent = 0
+        for row in rows:
+            key = f"{group['id']}:{row['user_id']}"
+            if key in self.state.notified and not force:
+                continue
+            self.state.notified[key] = row["display_name"]
+            buttons = [[("Təsdiqlə", f"ok:{key}"), ("Rədd et", f"no:{key}")]]
+            for target in targets:
+                self._send_safe(target, f"Yeni tələbə «{group.get('name')}» sinfinə qoşulmaq istəyir: "
+                                        f"{row['display_name']}", buttons)
+            sent += 1
+        if sent:
+            self.state.save(self.config.state_path)
+        return sent
+
     def _answer_safe(self, callback_id, text: str) -> None:
         if callback_id is None:
             return
@@ -214,6 +281,7 @@ class Bot:
         if now - self._last_watch < WATCH_EVERY_SECONDS:
             return
         self._last_watch = now
+        self.check_requests()
         changed = False
         for sid, watch in list(self.state.watches.items()):
             try:
