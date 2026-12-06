@@ -113,7 +113,7 @@ class TestTokenCoverage:
         davamlılıq üçün altısı da olmalıdır."""
         for subject in (
             "mentiq", "informatika", "dunyagorusu",
-            "azerbaycan-dili", "qanunvericilik", "xarici-dil",
+            "azerbaycan-dili", "qanunvericilik", "xarici-dil", "ai-muhendisliyi",
         ):
             assert f"--subject-{subject}" in token_names
 

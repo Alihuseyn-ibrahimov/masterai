@@ -10,10 +10,10 @@ import {
 } from '../assets/js/subjects.js';
 
 describe('fənn kataloqu', () => {
-  test('backend-dəki altı fənn var', () => {
+  test('backend-dəki yeddi fənn var', () => {
     assert.deepEqual(
       SUBJECTS.map((s) => s.key),
-      ['mentiq', 'informatika', 'dunyagorusu', 'azerbaycan_dili', 'qanunvericilik', 'xarici_dil'],
+      ['mentiq', 'informatika', 'dunyagorusu', 'azerbaycan_dili', 'qanunvericilik', 'xarici_dil', 'ai_muhendisliyi'],
     );
   });
 

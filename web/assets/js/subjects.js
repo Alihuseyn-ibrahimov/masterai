@@ -11,6 +11,7 @@ export const SUBJECTS = [
   { key: 'azerbaycan_dili', label: 'Azərbaycan dili', cssVar: '--subject-azerbaycan-dili' },
   { key: 'qanunvericilik', label: 'Qanunvericilik', cssVar: '--subject-qanunvericilik' },
   { key: 'xarici_dil', label: 'Xarici dil', cssVar: '--subject-xarici-dil' },
+  { key: 'ai_muhendisliyi', label: 'AI mühəndisliyi', cssVar: '--subject-ai-muhendisliyi' },
 ];
 
 const BY_KEY = new Map(SUBJECTS.map((subject) => [subject.key, subject]));

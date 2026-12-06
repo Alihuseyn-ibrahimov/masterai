@@ -175,6 +175,7 @@
   --subject-azerbaycan-dili:  #F786BE;
   --subject-qanunvericilik:   #67B0F9;
   --subject-xarici-dil:       #FF9C8B;
+  --subject-ai-muhendisliyi:   #EDD257;
   --color-on-subject:         #0C121A;
 
   /* ---- Cavab variantı rəngləri (A-E) ----
@@ -350,6 +351,7 @@
     --subject-azerbaycan-dili: #F786BE;
     --subject-qanunvericilik:  #67B0F9;
     --subject-xarici-dil:      #FF9C8B;
+    --subject-ai-muhendisliyi:  #EDD257;
     --color-on-subject:        #0C121A;
 
     --opt-a: #67B0F9;
@@ -417,6 +419,7 @@
   --subject-azerbaycan-dili: #F786BE;
   --subject-qanunvericilik:  #67B0F9;
   --subject-xarici-dil:      #FF9C8B;
+  --subject-ai-muhendisliyi:  #EDD257;
   --color-on-subject:        #0C121A;
 
   --opt-a: #67B0F9;

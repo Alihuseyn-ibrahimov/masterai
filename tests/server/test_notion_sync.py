@@ -126,7 +126,7 @@ def test_default_title_uses_top_topics():
 def test_notion_config_requires_both_keys():
     assert notion_config({"NOTION_TOKEN": "x"}) is None
     cfg = notion_config({"NOTION_TOKEN": "x", "NOTION_QUIZ_DATA_SOURCE_ID": "y"})
-    assert cfg == NotionConfig("x", "y", "informatika")
+    assert cfg == NotionConfig("x", "y", "ai_muhendisliyi")
 
 
 # ---- Notion klienti ------------------------------------------------------
@@ -193,7 +193,7 @@ def test_client_explains_401():
 def env():
     users = UserStore(":memory:")
     question_sets = QuestionSetStore(":memory:")
-    state = {"pages": [], "config": NotionConfig("tok", _SOURCE, "informatika")}
+    state = {"pages": [], "config": NotionConfig("tok", _SOURCE, "ai_muhendisliyi")}
     app.dependency_overrides[get_user_store] = lambda: users
     app.dependency_overrides[get_question_set_store] = lambda: question_sets
     app.dependency_overrides[get_token_secret] = lambda: _SECRET
@@ -257,6 +257,8 @@ def test_sync_adopts_bank_imported_by_hand(env):
     assert lesson["question_set"]["title"] == "Dərs 1–2 · Python əsasları"  # ad saxlanır
     assert (lesson["new_bank"], lesson["created"], lesson["updated"]) == (False, 1, 1)
     assert lesson["question_set"]["material_location"] == bank_location(_SOURCE, 2)
+    # Köhnə bankın fənni sinxron zamanı konfiqurasiyadakı fənnə düzəlir.
+    assert env["question_sets"].get(manual["question_set"]["id"])["subject"] == env["state"]["config"].subject
 
 
 def test_sync_only_requested_lessons(env):

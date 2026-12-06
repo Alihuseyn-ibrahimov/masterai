@@ -43,7 +43,7 @@ TOPIC_MAX = 60
 class NotionConfig:
     token: str
     data_source_id: str
-    subject: str = "informatika"
+    subject: str = "ai_muhendisliyi"
 
 
 def notion_config(env=os.environ) -> NotionConfig | None:
@@ -52,7 +52,7 @@ def notion_config(env=os.environ) -> NotionConfig | None:
     source = env.get("NOTION_QUIZ_DATA_SOURCE_ID", "").strip()
     if not token or not source:
         return None
-    subject = env.get("NOTION_QUIZ_SUBJECT", "").strip() or "informatika"
+    subject = env.get("NOTION_QUIZ_SUBJECT", "").strip() or "ai_muhendisliyi"
     return NotionConfig(token=token, data_source_id=source, subject=subject)
 
 
