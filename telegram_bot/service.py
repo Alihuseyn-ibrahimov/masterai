@@ -1,0 +1,174 @@
+"""Quiz axını MasterAI API üzərindən: sinxron → kumulyativ bank → sessiya → hesabat.
+
+Bot məntiqi (Telegram) buradan AYRIDIR: testlər bunu real FastAPI tətbiqinə
+qarşı çağırır, Telegram tərəfi isə saxta transportla sınanır.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from teacher_mcp.server import MasterAIClient, MasterAIError
+from telegram_bot.parse import QuizRequest, lessons_label, resolve_lessons
+
+BAKU_TZ = timezone(timedelta(hours=4))
+
+
+class BotError(Exception):
+    """Müəllimə olduğu kimi göstərilən xəta."""
+
+
+class BotClient(MasterAIClient):
+    """Bot aylarla işləyir, JWT isə köhnəlir: 401-də bir dəfə yenidən daxil olur."""
+
+    def call(self, method: str, path: str, **kwargs):
+        try:
+            return super().call(method, path, **kwargs)
+        except MasterAIError as exc:
+            if not str(exc).startswith("401") or not (self._email and self._password):
+                raise
+            self._token = None
+            return super().call(method, path, **kwargs)
+
+
+@dataclass(frozen=True)
+class Launch:
+    session_id: int
+    chat_id: int
+    pin: str
+    title: str
+    lessons: list[int]
+    missing: list[int]
+    per_source: list[int]
+    question_count: int
+
+
+class QuizService:
+    def __init__(self, client: MasterAIClient, *, chat_name: str, site_url: str, now=None) -> None:
+        self.client = client
+        self.chat_name = chat_name
+        self.site_url = site_url.rstrip("/")
+        self._now = now or (lambda: datetime.now(timezone.utc))
+
+    # ---- addımlar ----------------------------------------------------
+
+    def sync(self) -> dict:
+        try:
+            return self.client.call("POST", "/live/notion/sync", json={})
+        except MasterAIError as exc:
+            raise BotError(f"Notion sinxronu alınmadı: {exc}") from None
+
+    def find_chat(self) -> dict:
+        try:
+            chats = self.client.call("GET", "/chats")
+        except MasterAIError as exc:
+            raise BotError(f"Siniflər oxunmadı: {exc}") from None
+        groups = [c for c in chats if c.get("kind") == "group"]
+        wanted = self.chat_name.casefold()
+        for chat in groups:
+            if (chat.get("name") or "").casefold() == wanted:
+                return chat
+        names = ", ".join(c.get("name") or "?" for c in groups) or "heç biri"
+        raise BotError(f"«{self.chat_name}» sinfi tapılmadı. Hesabın sinifləri: {names}. "
+                       f"Adı .env-də TELEGRAM_QUIZ_CHAT ilə dəyiş.")
+
+    def launch(self, request: QuizRequest) -> Launch:
+        synced = self.sync()
+        banks = {row["lesson"]: row["question_set"] for row in synced["lessons"]}
+        lessons, missing = resolve_lessons(request, list(banks))
+        if not lessons:
+            have = ", ".join(map(str, sorted(banks))) or "heç biri"
+            raise BotError(f"İstənən dərslər üçün Notion-da «Hazır» sual yoxdur. Sualı olan dərslər: {have}.")
+        chat = self.find_chat()
+        title = f"Təkrar quiz · {lessons_label(lessons)} · {self._now().astimezone(BAKU_TZ):%d.%m.%Y}"
+        try:
+            quiz = self.client.call("POST", "/live/question-sets/cumulative", json={
+                "title": title,
+                "source_question_set_ids": [banks[n]["id"] for n in lessons],
+                "question_count": request.question_count,
+            })
+            session = self.client.call("POST", "/live/sessions", json={
+                "question_set_id": quiz["question_set"]["id"], "chat_id": chat["id"]})
+        except MasterAIError as exc:
+            raise BotError(f"Quiz yaradılmadı: {exc}") from None
+        return Launch(session_id=session["id"], chat_id=chat["id"], pin=session.get("pin") or "",
+                      title=title, lessons=lessons, missing=missing, per_source=quiz["per_source"],
+                      question_count=quiz["question_set"]["question_count"])
+
+    def report(self, session_id: int) -> dict | None:
+        """Bitmiş sessiyanın hesabatı; hələ bitməyibsə `None`."""
+        try:
+            return self.client.call("GET", f"/live/sessions/{session_id}/report")
+        except MasterAIError as exc:
+            if str(exc).startswith("400"):
+                return None
+            raise BotError(f"Hesabat oxunmadı: {exc}") from None
+
+    # ---- mətnlər -----------------------------------------------------
+
+    def student_link(self, pin: str) -> str:
+        return f"{self.site_url}/qosul.html?pin={pin}"
+
+    def console_link(self, launch: Launch) -> str:
+        return f"{self.site_url}/sessiyalar.html?sessionId={launch.session_id}&chatId={launch.chat_id}"
+
+    def format_launch(self, launch: Launch) -> str:
+        split = ", ".join(f"Dərs {n}: {k}" for n, k in zip(launch.lessons, launch.per_source))
+        pin = f"{launch.pin[:3]} {launch.pin[3:]}" if len(launch.pin) == 6 else launch.pin
+        lines = [
+            f"Quiz hazırdır: {launch.title}",
+            f"{launch.question_count} sual ({split})",
+            "",
+            f"PIN: {pin}",
+            f"Tələbə linki: {self.student_link(launch.pin)}",
+            f"Proyektor və idarə: {self.console_link(launch)}",
+            "",
+            "Proyektor linkini aç, tələbələr qoşulandan sonra «Başlat» bas. "
+            "Sessiya bitəndə nəticəni bura yazacam.",
+        ]
+        if launch.missing:
+            lines.insert(2, "Notion-da «Hazır» sualı olmayan dərslər atlandı: "
+                         + ", ".join(map(str, launch.missing)))
+        return "\n".join(lines)
+
+
+def format_lessons(synced: dict) -> str:
+    rows = sorted(synced["lessons"], key=lambda r: r["lesson"])
+    if not rows:
+        return "Notion-da «Hazır» statuslu sual yoxdur."
+    lines = ["Notion-dakı dərslər (Hazır suallar):"]
+    lines += [f"Dərs {r['lesson']}: {r['question_set']['question_count']} sual" for r in rows]
+    if synced.get("empty_lessons"):
+        lines.append("Yalnız qaralama: dərs " + ", ".join(map(str, synced["empty_lessons"])))
+    if synced.get("skipped"):
+        lines.append(f"Oxunmayan sətir: {len(synced['skipped'])} (Notion-da yoxla)")
+    return "\n".join(lines)
+
+
+def _short(question: str, limit: int = 90) -> str:
+    text = re.sub(r"```.*?```", " [kod] ", question, flags=re.S)
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def format_report(title: str, report: dict) -> str:
+    total = report.get("total_questions") or 0
+    rankings = report.get("rankings") or []
+    if not rankings:
+        return f"Sessiya bitdi ({title}), amma heç kim cavab verməyib."
+    lines = [f"Nəticə: {title}", f"İştirakçı: {len(rankings)}"]
+    if total:
+        avg = round(100 * sum(r["score"] for r in rankings) / (len(rankings) * total))
+        lines.append(f"Sinfin ortalaması: {avg}%")
+    lines += ["", "İlk üçlük:"]
+    lines += [f"{r['rank']}. {r['display_name']} - {r['score']}/{total}" for r in rankings[:3]]
+    answered = [q for q in report.get("per_question") or [] if q.get("total_answers")]
+    hardest = sorted(answered, key=lambda q: (q["correct_count"] / q["total_answers"], q["index"]))[:3]
+    if hardest:
+        lines += ["", "Ən çox səhv olunan suallar:"]
+        for q in hardest:
+            pct = round(100 * q["correct_count"] / q["total_answers"])
+            lines.append(f"{q['index'] + 1}) {pct}% düzgün - {_short(q['question'])}")
+    return "\n".join(lines)
