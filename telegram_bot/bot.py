@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from server.notion_sync import NotionClient, notion_config
+from telegram_bot.drafts import DraftError, DraftService, format_draft, parse_draft_request
 from telegram_bot.parse import parse_request
 from telegram_bot.service import BotClient, BotError, QuizService, format_flag, format_lessons
 from telegram_bot.telegram_api import TelegramAPI, TelegramError
@@ -33,6 +35,9 @@ HELP = (
     "• bütün dərslər\n\n"
     "Bot Notion-u yeniləyir, quizi yığır, canlı sessiyanı açır və PIN göndərir. "
     "Defolt 12 sual.\n\n"
+    "AI sual qaralaması üçün Notion dərs səhifəsinin linkini göndər:\n"
+    "• <link> 9-cu dərs, 10 sual\n"
+    "Suallar Notion-a «Qaralama» kimi yazılır, hər birini «Təsdiq» / «Arxiv» ilə yoxlayırsan.\n\n"
     "/dersler - Notion-da hansı dərslərin sualı var\n"
     "/devet - tələbələr üçün qeydiyyat linki\n"
     "/istekler - təsdiq gözləyən tələbələr\n"
@@ -102,8 +107,10 @@ class State:
 
 
 class Bot:
-    def __init__(self, config: BotConfig, telegram: TelegramAPI, service: QuizService, *, clock=time.time) -> None:
+    def __init__(self, config: BotConfig, telegram: TelegramAPI, service: QuizService, *, clock=time.time,
+                 drafts: DraftService | None = None) -> None:
         self.config, self.telegram, self.service, self.clock = config, telegram, service, clock
+        self.drafts = drafts
         self.state = State.load(config.state_path)
         self._last_watch = 0.0
 
@@ -133,7 +140,7 @@ class Bot:
             answer = self.reply(chat_id, text)
             if answer:
                 self.telegram.send_message(chat_id, answer)
-        except BotError as exc:
+        except (BotError, DraftError) as exc:
             self.telegram.send_message(chat_id, str(exc))
 
     def reply(self, chat_id: int, text: str) -> str:
@@ -156,6 +163,9 @@ class Bot:
                                      to_group=False):
                 return f"«{self.state.last['title']}» hələ bitməyib."
             return ""
+        draft_request = parse_draft_request(text)
+        if draft_request is not None:
+            return self._make_drafts(chat_id, draft_request)
         request = parse_request(text.removeprefix("/quiz"))
         if request is None:
             return "Başa düşmədim.\n\n" + HELP
@@ -165,6 +175,21 @@ class Bot:
         self.state.last = {"session_id": launch.session_id, "title": launch.title}
         self.state.save(self.config.state_path)
         return self.service.format_launch(launch)
+
+    def _make_drafts(self, chat_id: int, request) -> str:
+        if self.drafts is None:
+            return "AI qaralamaları söndürülüb: serverin .env-ində NOTION_TOKEN və NOTION_QUIZ_DATA_SOURCE_ID yoxdur."
+        self.telegram.send_message(chat_id, "Səhifə oxunur, AI suallar hazırlayır (1-2 dəqiqə)…")
+        batch = self.drafts.create(request)
+        total = len(batch.drafts)
+        for index, draft in enumerate(batch.drafts, 1):
+            buttons = [[("Təsdiq", f"dok:{draft.page_id}"), ("Arxiv", f"drx:{draft.page_id}")]]
+            self._send_safe(chat_id, format_draft(draft, index, total, batch.lesson), buttons)
+        tail = f" {batch.duplicates} sual bankda artıq olduğu üçün atıldı." if batch.duplicates else ""
+        if not total:
+            return f"«{batch.title}»: yeni sual alınmadı.{tail}"
+        return (f"«{batch.title}» → Dərs {batch.lesson}: {total} qaralama Notion-a yazıldı.{tail}\n"
+                "Quizə yalnız «Təsdiq» basdıqların düşür (Notion-da Status = Hazır).")
 
     def _send_result(self, chat_id: int, session_id: int, title: str, *, to_group: bool) -> bool:
         """Nəticə + mentor təhlili + yoxlanmalı suallar (düymə ilə). Bitməyibsə False."""
@@ -192,6 +217,9 @@ class Bot:
         if action in ("ok", "no"):
             self._decide(query, chat_id, key, approve=action == "ok")
             return
+        if action in ("dok", "drx"):
+            self._review_draft(query, chat_id, key, approve=action == "dok")
+            return
         if action == "keep":
             self._answer_safe(query["id"], "Saxlanıldı")
             reply = f"{key} saxlanıldı."
@@ -212,6 +240,25 @@ class Bot:
         except (TelegramError, KeyError):
             pass
         self._send_safe(chat_id, reply)
+
+    def _review_draft(self, query: dict, chat_id: int, page_id: str, *, approve: bool) -> None:
+        status = "Hazır" if approve else "Arxiv"
+        if self.drafts is None:
+            self._answer_safe(query["id"], "Söndürülüb")
+            return
+        try:
+            self.drafts.set_status(page_id, status)
+        except DraftError as exc:
+            self._answer_safe(query["id"], "Alınmadı")
+            self._send_safe(chat_id, str(exc))
+            return
+        self._answer_safe(query["id"], "Təsdiqləndi" if approve else "Arxiv edildi")
+        try:
+            self.telegram.clear_buttons(chat_id, query["message"]["message_id"])
+        except (TelegramError, KeyError):
+            pass
+        first = ((query.get("message") or {}).get("text") or "").split("\n", 1)[0]
+        self._send_safe(chat_id, f"{first}: {'quiz bankına əlavə olundu' if approve else 'arxivə getdi'}.")
 
     def _decide(self, query: dict, chat_id: int, key: str, *, approve: bool) -> None:
         group_id, _, uid = key.partition(":")
@@ -344,4 +391,6 @@ def main() -> None:
         logger.warning("TELEGRAM_ALLOWED_USER_IDS boşdur: bot hər kəsə yalnız ID-sini deyəcək")
     client = BotClient(config.api, email=config.email, password=config.password)
     service = QuizService(client, chat_name=config.chat_name, site_url=config.site)
-    Bot(config, TelegramAPI(config.token), service).run_forever()
+    notion = notion_config()
+    drafts = DraftService(NotionClient(notion.token), notion) if notion else None
+    Bot(config, TelegramAPI(config.token), service, drafts=drafts).run_forever()
