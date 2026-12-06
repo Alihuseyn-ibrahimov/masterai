@@ -86,3 +86,12 @@ sabit cədvəl (`TELEGRAM_LESSON_SCHEDULE=2 19:00,5 19:00`, 1 = bazar ertəsi, B
 «Dərsdən əvvəl quiz hazırlayımmı?» + «Son 3 dərsdən quiz» / «Bütün dərslərdən» düymələri (adi quiz
 sorğusu ilə eyni axın). `TELEGRAM_GROUP_REMINDER=true` olsa tələbə qrupuna da qısa xəbər gedir.
 Xatırladılan açarlar state-də 2 gün saxlanır.
+
+## Konspekt + flashcard (Notion dərsindən)
+
+`<link> 9-cu dərs konspekt` (və ya «kart»): bot səhifənin mətnini (alt səhifələr YOX) sualsız banka
+yükləyir (`kind=text`, `skip_questions`), server AI konspekti hazırlayır, bot sonra 15 flashcard sifariş
+edir, ikisi hazır olanda önizləmə + «Sinfə dərc et» / «Hələ yox» göndərir. Dərcdən sonra tələbələr
+Xülasələr / Kartlarım-da görür və AI tutor dərc olunmuş konspekti mənbə kimi işlədir. Dərc qərarı
+müəllimdədir (konspektdə rəqəmsiz uydurma cümləni avtomatik yoxlama tutmur). İş 2 saatda bitməsə bot
+deyir və izləməni dayandırır.

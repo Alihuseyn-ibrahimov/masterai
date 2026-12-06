@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2871 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2874 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -738,6 +738,8 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
 - **Dərsdən əvvəl xatırlatma (bot, `telegram_bot/reminders.py`):** MasterAI dərsləri + `.env` həftəlik cədvəli
   (`TELEGRAM_LESSON_SCHEDULE`, Bakı vaxtı), `TELEGRAM_REMIND_MINUTES` əvvəl müəllimə bir dəfə + «quiz:…» düymələri;
   qrupa yalnız `TELEGRAM_GROUP_REMINDER=true` ilə.
+- **Konspekt + flashcard (bot):** `<link> N-ci dərs konspekt` → sualsız `text` bankı (avtomatik konspekt) → 15 kart →
+  önizləmə + «Sinfə dərc et» (konspekt + kartlar; tutor dərc olunmuş konspekti görür). İş `materials` state-dədir.
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 
