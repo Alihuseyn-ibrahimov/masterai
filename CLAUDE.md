@@ -8,9 +8,9 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2719 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir) + 425 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2768 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 436 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
-Rəqəm 2026-11-19-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
+Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
 
 Uc-uca real axın təsdiqlənib: qeydiyyat → qrup çatı → mesajlaşma (WS) →
@@ -675,6 +675,29 @@ yerlərimi məşq et» düyməsini göstərir. Real modellə hələ sınanmayıb
 
 Bununla Faza 2 («Sokratik mentor + adaptiv öyrənmə») planın 3 PR-i
 tamamlandı (PR 1 #65, PR 2 #66, PR 3 — bax PR siyahısı).
+
+## Notion sualları → kumulyativ quiz (2026-12-06)
+
+Mentor (AI -Quantum kursu, «Afina» qrupu) hər dərsdən əvvəl ƏVVƏLKİ BÜTÜN dərsləri
+əhatə edən canlı quiz keçir. Sual mənbəyi Notion-dakı «Quiz sual bankı»dır (5 variantlı
+MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
+
+- **İdxal:** `POST /live/question-sets/import` (müəllim) - bir dərs = bir bank
+  (`material_kind="import"`). Hər sualın `external_id`-si (Notion sətri) var: təkrar idxal
+  sualı YENİLƏYİR, `prune=true` siyahıda olmayanı silir. Başqa növ banka idxal 409.
+- **Kumulyativ quiz:** `POST /live/question-sets/cumulative` mənbə bankları DƏRS SIRASI
+  ilə alır (sonuncu = son dərs). Seçim `server/cumulative_quiz.py`-dədir (saf funksiyalar):
+  40% son dərsdən, qalanı əvvəlki dərslərə bərabər (ən böyük qalıq), hər qrupda 30/50/20
+  çətinlik, çox səhv olunan sual daha ağır çəkilir (≥3 cavab: `1 + 2·səhv_faizi`, az
+  datada 1.5), son 2 İŞLƏDİLMİŞ kumulyativ quizin sualları yalnız çatmayanda qayıdır.
+  Nəticə adi bankdır (`material_kind="cumulative"`) - mövcud canlı sessiya/PIN/proyektor axını.
+- **Statistika sualı izləyir:** kopyalanan suala `external_id` = açar (`external_id` və ya
+  `q{id}`), ona görə bir sualın səhv faizi bütün kumulyativ banklardakı cavablardan yığılır.
+- İdxal və kumulyativ banklar gündəlik AI yükləmə limitinə SAYILMIR.
+- Sualda ```kod bloku``` və `inline kod` `question-text.js` ilə göstərilir (textContent).
+- Veb: `muellim.html`-də «Əvvəlki dərslərdən təkrar quizi yığ» paneli. MCP:
+  `import_questions`, `build_cumulative_quiz`.
+- **Məlum risk:** sessiyası olan bankda sual silmək `question_index`-ləri sürüşdürür (köhnə risk).
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 

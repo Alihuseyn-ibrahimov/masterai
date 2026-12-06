@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <!-- Brauzer nişanı. Olmasa brauzer /favicon.ico istəyir və hər
      səhifə yüklənişində 404 yaranır (render testində görüldü). -->
-<link rel="icon" href="assets/icon.svg?v=20261103a" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=20261206a" type="image/svg+xml">
 <!-- Görünüş seçimi ilk boyamadan ƏVVƏL tətbiq olunur.
      NİYƏ İNLİNE: modul kimi yüklənsə brauzer əvvəlcə işıqlı ekranı
      çəkər, sonra tündə keçər - hər keçiddə ağ sıçrayış olar.
@@ -20,9 +20,9 @@
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   } catch (e) { /* yaddaş bloklanıb - cihaz seçimi qalır */ }
 </script>
-<link rel="stylesheet" href="assets/css/tokens.css?v=20261103a">
-<link rel="stylesheet" href="assets/css/base.css?v=20261103a">
-<link rel="stylesheet" href="assets/css/components.css?v=20261103a">
+<link rel="stylesheet" href="assets/css/tokens.css?v=20261206a">
+<link rel="stylesheet" href="assets/css/base.css?v=20261206a">
+<link rel="stylesheet" href="assets/css/components.css?v=20261206a">
 </head>
 <body>
 <header id="appBar"></header>
@@ -62,6 +62,7 @@
 
 <script type="module">
   import { request } from './assets/js/api.js';
+  import { renderQuestionText } from './assets/js/question-text.js';
   import { createEmptyState, renderMascot } from './assets/js/mascot.js';
   import { loadInto, mountShell, requireLogin } from './assets/js/page-shell.js';
   import { subjectLabel } from './assets/js/subjects.js';
@@ -334,7 +335,7 @@
         readBody.className = 'stack stack--tight';
         const text = document.createElement('p');
         text.className = 'qcard__question';
-        text.textContent = question.question;
+        renderQuestionText(text, question.question);
         readBody.append(text);
         for (let i = 0; i < question.options.length; i += 1) {
           readBody.append(optionRow(question.options[i], LETTERS[i], i === question.correct_index));

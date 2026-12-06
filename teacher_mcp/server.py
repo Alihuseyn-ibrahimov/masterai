@@ -181,6 +181,37 @@ def build_server(client: MasterAIClient) -> FastMCP:
         return client.call("POST", "/homework/assignments", json={
             "chat_id": chat_id, "question_set_id": question_set_id, "due_date": due_date})
 
+    @mcp.tool()
+    def import_questions(title: str, subject: str, questions: list[dict], question_set_id: int | None = None,
+                         source: str | None = None, prune: bool = False) -> dict:
+        """Hazır MCQ suallarını (məs. Notion-dan) AI-sız banka yazır. Hər sual: question, options (5),
+        correct_index (0-4), explanation, difficulty (asan/orta/çətin), topic, external_id (Notion
+        sətri). question_set_id verilsə həmin idxal bankı yenilənir (external_id ilə), prune=True
+        siyahıda olmayan sualları silir."""
+        if subject not in SUBJECTS:
+            raise MasterAIError(f"Naməlum fənn: {subject}. Mümkün: {', '.join(SUBJECTS)}")
+        body = {"title": title, "subject": subject, "questions": questions, "prune": prune}
+        if question_set_id is not None:
+            body["question_set_id"] = question_set_id
+        if source:
+            body["source"] = source
+        result = client.call("POST", "/live/question-sets/import", json=body)
+        return {"question_set_id": result["question_set"]["id"], "title": result["question_set"]["title"],
+                "created": result["created"], "updated": result["updated"], "deleted": result["deleted"]}
+
+    @mcp.tool()
+    def build_cumulative_quiz(title: str, source_question_set_ids: list[int], question_count: int = 12,
+                              recent_percent: int = 40, exclude_recent_quizzes: int = 2) -> dict:
+        """Əvvəlki dərslərin banklarından təkrar quiz bankı yığır. source_question_set_ids DƏRS
+        SIRASI ilə (sonuncu = son dərs, ona recent_percent pay). Çox səhv olunan suallar üstünlük
+        alır, son quizlərdəki suallar təkrarlanmır. Nəticə bankı canlı sessiyada işlədilir."""
+        result = client.call("POST", "/live/question-sets/cumulative", json={
+            "title": title, "source_question_set_ids": source_question_set_ids,
+            "question_count": question_count, "recent_percent": recent_percent,
+            "exclude_recent_quizzes": exclude_recent_quizzes})
+        return {"question_set_id": result["question_set"]["id"], "title": result["question_set"]["title"],
+                "question_count": result["question_set"]["question_count"], "per_source": result["per_source"]}
+
     return mcp
 
 

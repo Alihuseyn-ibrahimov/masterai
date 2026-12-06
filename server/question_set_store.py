@@ -105,6 +105,12 @@ class QuestionSetStore:
                 # analizi üçün (bax `server/topic_stats.py`). AI qoyur,
                 # köhnə suallarda NULL.
                 "ALTER TABLE live_questions ADD COLUMN topic TEXT",
+                # Kənar mənbədən (Notion) idxal olunan sualın sabit açarı
+                # (2026-12-06). Kumulyativ quiz sualı KOPYALAYIR, açar isə
+                # eyni qalır: sualın bütün banklardakı nəticəsi bir yerə
+                # yığılır və eyni sual bir quizdə iki dəfə düşmür. AI
+                # suallarında NULL.
+                "ALTER TABLE live_questions ADD COLUMN external_id TEXT",
             ):
                 try:
                     self._conn.execute(ddl)
@@ -625,12 +631,12 @@ class QuestionSetStore:
             self._conn.commit()
             return cur.rowcount
 
-    def add_question(self, question_set_id: int, mcq: MCQQuestion) -> dict:
+    def add_question(self, question_set_id: int, mcq: MCQQuestion, external_id: str | None = None) -> dict:
         with self._lock:
             cur = self._conn.execute(
                 "INSERT INTO live_questions "
-                "(question_set_id, question, options, correct_index, explanation, created_at, difficulty, topic) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "(question_set_id, question, options, correct_index, explanation, created_at, difficulty, topic, "
+                "external_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     question_set_id,
                     mcq.question,
@@ -640,6 +646,7 @@ class QuestionSetStore:
                     _utc_now_iso(),
                     mcq.difficulty,
                     mcq.topic,
+                    external_id,
                 ),
             )
             self._conn.commit()
@@ -649,7 +656,7 @@ class QuestionSetStore:
         with self._lock:
             cur = self._conn.execute(
                 "SELECT id, question_set_id, question, options, correct_index, explanation, created_at, "
-                "difficulty, topic FROM live_questions WHERE id = ?",
+                "difficulty, topic, external_id FROM live_questions WHERE id = ?",
                 (question_id,),
             )
             row = cur.fetchone()
@@ -690,7 +697,7 @@ class QuestionSetStore:
         with self._lock:
             cur = self._conn.execute(
                 "SELECT id, question_set_id, question, options, correct_index, explanation, created_at, "
-                "difficulty, topic FROM live_questions WHERE question_set_id = ? ORDER BY id",
+                "difficulty, topic, external_id FROM live_questions WHERE question_set_id = ? ORDER BY id",
                 (question_set_id,),
             )
             return [_question_row_to_dict(row) for row in cur.fetchall()]
@@ -715,7 +722,9 @@ class QuestionSetStore:
         """Gündəlik yükləmə limiti üçün (bax `MaterialStore.count_by_uploader_since`)."""
         with self._lock:
             return self._conn.execute(
-                "SELECT COUNT(*) FROM question_sets WHERE created_by = ? AND created_at >= ?",
+                # İdxal və kumulyativ banklar AI çağırmır - limitə sayılmır.
+                "SELECT COUNT(*) FROM question_sets WHERE created_by = ? AND created_at >= ? "
+                "AND material_kind NOT IN ('import', 'cumulative')",
                 (user_id, since_iso),
             ).fetchone()[0]
 

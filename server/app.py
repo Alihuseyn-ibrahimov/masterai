@@ -126,6 +126,10 @@ from .adaptive_quiz import build_adaptive_quiz
 from .progress_stats import attendance_stats, attendance_stats_for_users, subject_percent, weekly_percent
 from .topic_stats import split_strong_weak, topic_stats_for_student
 from .models import (
+    CumulativeQuizRequest,
+    CumulativeQuizResult,
+    ImportQuestionsRequest,
+    ImportQuestionsResult,
     WsTicketResponse,
     DifficultyStat,
     LessonAttendanceRow,
@@ -256,6 +260,7 @@ from .models import (
     UserInfo,
 )
 from .question_set_store import SUBJECTS, QuestionSetStore
+from .cumulative_quiz import question_key, select_cumulative
 from .question_store import QuestionStore
 from .quiz_attempt_store import QuizAttemptStore
 from .quiz_runner import (
@@ -2331,6 +2336,178 @@ def list_question_sets(
         for qs in question_sets.list_all()
         if _same_course(qs["course_id"], user)
     ]
+
+
+# ---- Hazır suallar + kumulyativ quiz (2026-12-06) ---------------------
+# Notion-dakı dərs suallarını AI-sız banka yazmaq və dərsdən əvvəl əvvəlki
+# BÜTÜN dərslərdən quiz yığmaq. Dizayn: https://claude.ai/artifact/KaFCa1k5YGNNGRpRwJLPgM
+# Hər iki bank növü AI çağırmır, gündəlik yükləmə limitinə sayılmır.
+
+
+def _mcq_from_imported(item) -> MCQQuestion:
+    return MCQQuestion(
+        question=item.question, options=[o.strip() for o in item.options],
+        correct_index=item.correct_index, explanation=item.explanation,
+        difficulty=item.difficulty, topic=item.topic,
+    )
+
+
+@app.post("/live/question-sets/import", response_model=ImportQuestionsResult)
+def import_questions(
+    body: ImportQuestionsRequest,
+    user: dict = Depends(get_current_teacher),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    users: UserStore = Depends(get_user_store),
+) -> ImportQuestionsResult:
+    """Hazır 5 variantlı sualları banka yazır - bank dərhal «Hazırdır».
+
+    Eyni `external_id` ilə təkrar idxal sualı YENİLƏYİR (Notion-da düzəliş
+    MasterAI-a keçsin), açarsız sual hər dəfə yenisi kimi əlavə olunur."""
+    if body.subject not in SUBJECTS:
+        raise HTTPException(status_code=400, detail="Naməlum fənn")
+    if body.question_set_id is not None:
+        question_set = _question_set_in_course(question_sets, body.question_set_id, user)
+        if question_set["material_kind"] != "import":
+            raise HTTPException(status_code=409, detail="Yalnız idxal olunmuş banka sual yazmaq olar")
+    else:
+        question_set = question_sets.create(
+            subject=body.subject,
+            title=body.title,
+            material_kind="import",
+            material_location=body.source or "import",
+            created_by=user["id"],
+            course_id=user["course_id"],
+            profile=_course_profile(users, user["course_id"]),
+        )
+        question_sets.mark_ready(question_set["id"])
+
+    existing = {
+        q["external_id"]: q for q in question_sets.list_questions(question_set["id"]) if q["external_id"]
+    }
+    created = updated = deleted = 0
+    for item in body.questions:
+        mcq = _mcq_from_imported(item)
+        old = existing.get(item.external_id) if item.external_id else None
+        if old is None:
+            question_sets.add_question(question_set["id"], mcq, external_id=item.external_id)
+            created += 1
+            continue
+        if (old["question"], old["options"], old["correct_index"], old["explanation"],
+                old["difficulty"], old["topic"]) == (mcq.question, mcq.options, mcq.correct_index,
+                                                     mcq.explanation, mcq.difficulty, mcq.topic):
+            continue
+        question_sets.update_question(
+            old["id"], question=mcq.question, options=mcq.options, correct_index=mcq.correct_index,
+            explanation=mcq.explanation, difficulty=mcq.difficulty, topic=mcq.topic,
+        )
+        updated += 1
+    if body.prune:
+        keep = {item.external_id for item in body.questions if item.external_id}
+        for key, old in existing.items():
+            if key not in keep:
+                question_sets.delete_question(old["id"])
+                deleted += 1
+
+    question_set = question_sets.get(question_set["id"])
+    return ImportQuestionsResult(
+        question_set=_question_set_info(question_set, question_sets.count_questions(question_set["id"])),
+        created=created, updated=updated, deleted=deleted,
+    )
+
+
+def _question_stats_by_key(
+    question_set_ids: list[int],
+    question_sets: QuestionSetStore,
+    live_sessions: LiveSessionStore,
+    homework: HomeworkStore,
+) -> dict[str, tuple[int, int]]:
+    """`{sual açarı: (düzgün, cəmi)}` - verilmiş bankların canlı sessiya və
+    ev tapşırığı cavabları. Kopyalanmış sual eyni açarı daşıdığı üçün
+    kumulyativ quizdəki cavab da öz dərsinin sualına yazılır."""
+    totals: dict[str, list[int]] = {}
+    for qs_id in question_set_ids:
+        questions = question_sets.list_questions(qs_id)
+        for stats in (live_sessions.answer_stats_for_question_set(qs_id),
+                      homework.answer_stats_for_question_set(qs_id)):
+            for idx, (correct, total) in stats.items():
+                if 0 <= idx < len(questions):
+                    bucket = totals.setdefault(question_key(questions[idx]), [0, 0])
+                    bucket[0] += correct or 0
+                    bucket[1] += total
+    return {key: (c, t) for key, (c, t) in totals.items()}
+
+
+@app.post("/live/question-sets/cumulative", response_model=CumulativeQuizResult, status_code=201)
+def build_cumulative_quiz(
+    body: CumulativeQuizRequest,
+    user: dict = Depends(get_current_teacher),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    live_sessions: LiveSessionStore = Depends(get_live_session_store),
+    homework: HomeworkStore = Depends(get_homework_store),
+    users: UserStore = Depends(get_user_store),
+) -> CumulativeQuizResult:
+    """Əvvəlki dərslərin banklarından yeni quiz bankı (suallar KOPYALANIR,
+    mənbə banklar dəyişmir). Bank adi bank kimi canlı sessiyaya və ev
+    tapşırığına verilir."""
+    sources = [_question_set_in_course(question_sets, qs_id, user) for qs_id in body.source_question_set_ids]
+    for source in sources:
+        if source["status"] != "ready":
+            raise HTTPException(status_code=409, detail=f"«{source['title']}» bankı hazır deyil")
+        if source["bank_kind"] != "practice":
+            raise HTTPException(status_code=400, detail="Reading bankı kumulyativ quizə qatıla bilməz")
+    groups = [question_sets.list_questions(source["id"]) for source in sources]
+    if not any(groups):
+        raise HTTPException(status_code=400, detail="Seçilmiş banklarda sual yoxdur")
+
+    course_banks = [qs for qs in question_sets.list_all() if _same_course(qs["course_id"], user)]
+    # Son quizlər: sinfə VERİLMİŞ (cavabı olan) kumulyativ banklar, ən təzədən.
+    previous = [qs for qs in course_banks if qs["material_kind"] == "cumulative"]
+    exclude: set[str] = set()
+    used = 0
+    for qs in previous:  # list_all() ən təzədən başlayır
+        if used >= body.exclude_recent_quizzes:
+            break
+        stats = _question_stats_by_key([qs["id"]], question_sets, live_sessions, homework)
+        if not stats:
+            continue
+        exclude |= {question_key(q) for q in question_sets.list_questions(qs["id"])}
+        used += 1
+
+    stats = _question_stats_by_key(
+        [s["id"] for s in sources] + [qs["id"] for qs in previous], question_sets, live_sessions, homework,
+    )
+    selection = select_cumulative(
+        groups,
+        count=body.question_count,
+        recent_share=body.recent_percent / 100,
+        mix=(body.easy_percent, body.medium_percent, body.hard_percent),
+        stats=stats,
+        exclude=exclude,
+    )
+
+    question_set = question_sets.create(
+        subject=sources[-1]["subject"],
+        title=body.title,
+        material_kind="cumulative",
+        material_location=",".join(str(s["id"]) for s in sources),
+        created_by=user["id"],
+        course_id=user["course_id"],
+        profile=_course_profile(users, user["course_id"]),
+        difficulty_mix=f"{body.easy_percent}/{body.medium_percent}/{body.hard_percent}",
+    )
+    for q in selection.questions:
+        question_sets.add_question(
+            question_set["id"],
+            MCQQuestion(question=q["question"], options=q["options"], correct_index=q["correct_index"],
+                        explanation=q["explanation"], difficulty=q["difficulty"], topic=q["topic"]),
+            external_id=question_key(q),
+        )
+    question_sets.mark_ready(question_set["id"])
+    question_set = question_sets.get(question_set["id"])
+    return CumulativeQuizResult(
+        question_set=_question_set_info(question_set, len(selection.questions)),
+        per_source=selection.per_group,
+    )
 
 
 @app.get("/live/teacher-summary", response_model=TeacherSummary)

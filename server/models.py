@@ -227,6 +227,8 @@ class LiveQuestionInfo(BaseModel):
     difficulty: Difficulty | None = None
     # Mövzu etiketi (Faza 2 PR 2) - zəif mövzu analizi üçün.
     topic: str | None = None
+    # Kənar mənbənin (Notion) sabit açarı; AI suallarında None.
+    external_id: str | None = None
     # Gün 15: PyTorch ilə öyrədilmiş modelin proqnozu (model faylı yoxdursa None).
     predicted_correct: float | None = None
     predicted_difficulty: Difficulty | None = None
@@ -243,6 +245,87 @@ class UpdateQuestionRequest(BaseModel):
     explanation: str
     # Göndərilməsə səviyyə dəyişmir (Faza 2-dən əvvəlki client).
     difficulty: Difficulty | None = None
+
+
+class ImportedQuestion(BaseModel):
+    """Hazır (AI-sız) sual - `MCQQuestion`-un eyni məhdudiyyətləri."""
+
+    # Notion sətrinin ID-si kimi sabit açar: təkrar idxalda sual YENİLƏNİR,
+    # ikinci dəfə yaranmır. Kumulyativ quizə də bu açarla keçir.
+    external_id: str | None = Field(default=None, min_length=1, max_length=100)
+    question: str = Field(min_length=1, max_length=4000)
+    options: list[str] = Field(min_length=5, max_length=5)
+    correct_index: int = Field(ge=0, le=4)
+    explanation: str = Field(default="", max_length=4000)
+    difficulty: Difficulty | None = None
+    topic: str | None = Field(default=None, max_length=60)
+
+    @model_validator(mode="after")
+    def _options_not_blank(self) -> "ImportedQuestion":
+        if any(not option.strip() for option in self.options):
+            raise ValueError("Variant boş ola bilməz")
+        if len({option.strip() for option in self.options}) < 5:
+            raise ValueError("Variantlar təkrarlanmamalıdır")
+        return self
+
+
+class ImportQuestionsRequest(BaseModel):
+    """`POST /live/question-sets/import`. `question_set_id` verilsə suallar
+    o (idxal olunmuş) banka yazılır, verilməsə yeni bank yaranır."""
+
+    title: str = Field(min_length=1, max_length=200)
+    subject: str
+    # Haradan gəldiyi (məs. Notion linki) - yalnız göstərmək üçün.
+    source: str | None = Field(default=None, max_length=500)
+    question_set_id: int | None = None
+    questions: list[ImportedQuestion] = Field(min_length=1, max_length=300)
+    # True: bankda olub bu siyahıda OLMAYAN açarlı suallar silinir
+    # (Notion-dan silinən sual MasterAI-dan da getsin).
+    prune: bool = False
+
+    @model_validator(mode="after")
+    def _unique_keys(self) -> "ImportQuestionsRequest":
+        keys = [q.external_id for q in self.questions if q.external_id]
+        if len(keys) != len(set(keys)):
+            raise ValueError("external_id təkrarlanır")
+        return self
+
+
+class ImportQuestionsResult(BaseModel):
+    question_set: QuestionSetInfo
+    created: int
+    updated: int
+    deleted: int
+
+
+class CumulativeQuizRequest(BaseModel):
+    """`POST /live/question-sets/cumulative`: əvvəlki dərslərin banklarından
+    yeni quiz bankı. `source_question_set_ids` DƏRS SIRASI ilədir -
+    SONUNCU ən son keçilmiş dərsdir və ona `recent_percent` pay düşür."""
+
+    title: str = Field(min_length=1, max_length=200)
+    source_question_set_ids: list[int] = Field(min_length=1, max_length=60)
+    question_count: int = Field(default=12, ge=3, le=30)
+    recent_percent: int = Field(default=40, ge=0, le=100)
+    easy_percent: int = Field(default=30, ge=0, le=100)
+    medium_percent: int = Field(default=50, ge=0, le=100)
+    hard_percent: int = Field(default=20, ge=0, le=100)
+    # Son neçə kumulyativ quizin sualları təkrarlanmasın (0 = söndür).
+    exclude_recent_quizzes: int = Field(default=2, ge=0, le=10)
+
+    @model_validator(mode="after")
+    def _check(self) -> "CumulativeQuizRequest":
+        if len(set(self.source_question_set_ids)) != len(self.source_question_set_ids):
+            raise ValueError("Bank təkrarlanır")
+        if self.easy_percent + self.medium_percent + self.hard_percent != 100:
+            raise ValueError("Çətinlik faizlərinin cəmi 100 olmalıdır")
+        return self
+
+
+class CumulativeQuizResult(BaseModel):
+    question_set: QuestionSetInfo
+    # Hər mənbə bankdan neçə sual düşdü (sorğudakı sıra ilə).
+    per_source: list[int]
 
 
 class QualityFinding(BaseModel):

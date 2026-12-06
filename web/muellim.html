@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <!-- Brauzer nişanı. Olmasa brauzer /favicon.ico istəyir və hər
      səhifə yüklənişində 404 yaranır (render testində görüldü). -->
-<link rel="icon" href="assets/icon.svg?v=20261103a" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=20261206a" type="image/svg+xml">
 <!-- Görünüş seçimi ilk boyamadan ƏVVƏL tətbiq olunur.
      NİYƏ İNLİNE: modul kimi yüklənsə brauzer əvvəlcə işıqlı ekranı
      çəkər, sonra tündə keçər - hər keçiddə ağ sıçrayış olar.
@@ -20,9 +20,9 @@
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   } catch (e) { /* yaddaş bloklanıb - cihaz seçimi qalır */ }
 </script>
-<link rel="stylesheet" href="assets/css/tokens.css?v=20261103a">
-<link rel="stylesheet" href="assets/css/base.css?v=20261103a">
-<link rel="stylesheet" href="assets/css/components.css?v=20261103a">
+<link rel="stylesheet" href="assets/css/tokens.css?v=20261206a">
+<link rel="stylesheet" href="assets/css/base.css?v=20261206a">
+<link rel="stylesheet" href="assets/css/components.css?v=20261206a">
 </head>
 <body>
 <header id="appBar"></header>
@@ -165,6 +165,38 @@
       </form>
       </div>
     </details>
+
+    <!-- Təkrar quiz (2026-12-06): dərsdən əvvəl ƏVVƏLKİ dərslərin
+         banklarından bir quiz. Defolt BAĞLIDIR: «Quiz yarat» forması
+         açıq qalır (sheet.test.js), bu ikinci dərəcəli işdir. -->
+    <details class="disclosure" id="cumulativePanel">
+      <summary class="disclosure__summary">
+        <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#i-refresh"></use></svg>
+        Əvvəlki dərslərdən təkrar quizi yığ
+      </summary>
+      <div class="disclosure__body stack">
+        <div class="notice notice--danger" id="cumError" role="alert" hidden></div>
+        <div class="notice notice--success" id="cumOk" role="status" hidden></div>
+        <form class="stack" id="cumForm">
+          <p class="text-sm text-muted">
+            Banklar yaranma sırası ilədir: ən aşağıdakı son dərs sayılır və sualların 40%-i ondan
+            gəlir. Sinfin səhv etdiyi suallar daha tez-tez düşür, son iki quizdə çıxanlar təkrarlanmır.
+          </p>
+          <fieldset class="stack stack--tight" id="cumSources"></fieldset>
+          <div class="grid" style="--grid-min: 220px">
+            <div class="field">
+              <label class="field__label" for="cumTitle">Başlıq</label>
+              <input class="field__input" id="cumTitle" required maxlength="120">
+            </div>
+            <div class="field">
+              <label class="field__label" for="cumCount">Sual sayı</label>
+              <input class="field__input" id="cumCount" type="number" min="3" max="30" value="12" required>
+            </div>
+          </div>
+          <button class="btn btn--primary" type="submit" id="cumBtn">Quizi yığ</button>
+        </form>
+      </div>
+    </details>
   </section>
 
 
@@ -194,6 +226,9 @@
   import { createEmptyState } from './assets/js/mascot.js';
   import { SUBJECTS } from './assets/js/subjects.js';
   import { mixError } from './assets/js/difficulty.js';
+  import {
+    cumulativeBody, cumulativeSources, defaultTitle, orderedSelection, perSourceLine,
+  } from './assets/js/cumulative-quiz.js';
 
   const POLL_INTERVAL_MS = 10000;
 
@@ -388,9 +423,50 @@
       container.append(grid);
     }
 
+    /* Təkrar quiz: mənbə siyahısı bankların hər yenilənməsində qurulur,
+       amma müəllimin işarələri itmir. */
+    const cumSources = document.getElementById('cumSources');
+    const cumTitle = document.getElementById('cumTitle');
+    let cumCandidates = [];
+    cumTitle.value = defaultTitle();
+
+    function renderCumulativeSources(sets) {
+      const checked = new Set(
+        [...cumSources.querySelectorAll('input:checked')].map((input) => Number(input.value)),
+      );
+      cumCandidates = cumulativeSources(sets);
+      cumSources.replaceChildren();
+      const legend = document.createElement('legend');
+      legend.className = 'field__label';
+      legend.textContent = 'Hansı dərslərin bankları';
+      cumSources.append(legend);
+      if (!cumCandidates.length) {
+        const empty = document.createElement('p');
+        empty.className = 'text-sm text-muted';
+        empty.textContent = 'Hələ hazır bank yoxdur.';
+        cumSources.append(empty);
+        return;
+      }
+      for (const set of cumCandidates) {
+        const label = document.createElement('label');
+        label.className = 'row row--tight';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = String(set.id);
+        box.checked = checked.has(set.id);
+        const text = document.createElement('span');
+        text.textContent = `${set.title} (${set.question_count} sual)`;
+        label.append(box, text);
+        cumSources.append(label);
+      }
+    }
+
     const reload = () => {
       loadBrief();
-      return loadInto(content, () => request('/live/question-sets'), renderSets);
+      return loadInto(content, () => request('/live/question-sets'), (container, sets) => {
+        renderCumulativeSources(sets);
+        return renderSets(container, sets);
+      });
     };
     reload();
     document.getElementById('refreshBtn').addEventListener('click', reload);
@@ -527,6 +603,47 @@
       } finally {
         createBtn.disabled = false;
         createBtn.textContent = 'Yarat';
+      }
+    });
+
+    const cumForm = document.getElementById('cumForm');
+    const cumBtn = document.getElementById('cumBtn');
+    const cumError = document.getElementById('cumError');
+    const cumOk = document.getElementById('cumOk');
+    cumForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      cumError.hidden = true;
+      cumOk.hidden = true;
+      const ids = orderedSelection(
+        cumCandidates, [...cumSources.querySelectorAll('input:checked')].map((input) => input.value),
+      );
+      if (!ids.length) {
+        cumError.textContent = 'Ən azı bir bank seçin.';
+        cumError.hidden = false;
+        return;
+      }
+      cumBtn.disabled = true;
+      cumBtn.textContent = 'Yığılır…';
+      try {
+        const body = cumulativeBody({ title: cumTitle.value, ids, count: document.getElementById('cumCount').value });
+        const result = await request('/live/question-sets/cumulative', { method: 'POST', body });
+        const bankId = result.question_set.id;
+        cumOk.replaceChildren();
+        const line = document.createElement('p');
+        line.textContent = `${result.question_set.question_count} sual yığıldı. ${perSourceLine(cumCandidates, ids, result.per_source)}`;
+        const link = document.createElement('a');
+        link.href = `sessiyalar.html?questionSetId=${encodeURIComponent(bankId)}`;
+        link.textContent = 'Sessiya başlat';
+        cumOk.append(line, link);
+        cumOk.hidden = false;
+        cumTitle.value = defaultTitle();
+        reload();
+      } catch (error) {
+        cumError.textContent = error.message || 'Xəta baş verdi.';
+        cumError.hidden = false;
+      } finally {
+        cumBtn.disabled = false;
+        cumBtn.textContent = 'Quizi yığ';
       }
     });
   }
