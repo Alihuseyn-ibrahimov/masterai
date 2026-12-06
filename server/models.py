@@ -1498,3 +1498,18 @@ class DiagnoseInfo(BaseModel):
     model_available: bool
     backend: str
     error_types: list[DiagnoseErrorType]
+
+
+class FollowupRequest(BaseModel):
+    """Quizdən sonra səhvlərdən ev tapşırığı (bax `server/followup.py`)."""
+    question_count: int = Field(default=10, ge=3, le=30)
+    due_days: int = Field(default=3, ge=1, le=14)
+
+
+class FollowupResult(BaseModel):
+    assignment_id: int
+    question_set_id: int
+    title: str
+    question_count: int
+    missed_count: int
+    due_date: str

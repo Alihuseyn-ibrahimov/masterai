@@ -200,6 +200,9 @@ class Bot:
         for flag in result.flagged[:MAX_FLAGS]:
             buttons = [[("Arxiv et", f"arx:{flag['key']}"), ("Saxla", f"keep:{flag['key']}")]] if flag.get("key") else None
             self._send_safe(chat_id, format_flag(flag), buttons)
+        if result.has_mistakes:
+            self._send_safe(chat_id, "Səhv olunan suallardan sinfə ev tapşırığı verimmi? (10 sual, 3 gün)",
+                            [[("Ev tapşırığı ver", f"hw:{session_id}")]])
         if to_group and self.config.group_chat and result.group_text:
             self._send_safe(self.config.group_chat, result.group_text)
         return True
@@ -216,6 +219,9 @@ class Bot:
             return
         if action in ("ok", "no"):
             self._decide(query, chat_id, key, approve=action == "ok")
+            return
+        if action == "hw":
+            self._followup(query, chat_id, key)
             return
         if action in ("dok", "drx"):
             self._review_draft(query, chat_id, key, approve=action == "dok")
@@ -240,6 +246,23 @@ class Bot:
         except (TelegramError, KeyError):
             pass
         self._send_safe(chat_id, reply)
+
+    def _followup(self, query: dict, chat_id: int, session_id: str) -> None:
+        if not session_id.isdigit():
+            self._answer_safe(query["id"], "")
+            return
+        try:
+            text = self.service.followup(int(session_id))
+        except BotError as exc:
+            self._answer_safe(query["id"], "Alınmadı")
+            self._send_safe(chat_id, str(exc))
+            return
+        self._answer_safe(query["id"], "Verildi")
+        try:
+            self.telegram.clear_buttons(chat_id, query["message"]["message_id"])
+        except (TelegramError, KeyError):
+            pass
+        self._send_safe(chat_id, text)
 
     def _review_draft(self, query: dict, chat_id: int, page_id: str, *, approve: bool) -> None:
         status = "Hazır" if approve else "Arxiv"
