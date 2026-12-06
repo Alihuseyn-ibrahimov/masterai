@@ -111,6 +111,20 @@
     <div class="card stack" id="finishedCard" hidden>
       <h4>Sessiya bitdi</h4>
       <div id="leaderboard"></div>
+      <form class="stack" id="followupForm" hidden>
+        <h4>Səhvlərdən ev tapşırığı</h4>
+        <p class="text-xs text-muted">Sinfin səhv etdiyi suallar və eyni mövzulardan yeni suallar sinfə tapşırıq kimi gedir.</p>
+        <div class="row">
+          <label class="field">Sual sayı
+            <input class="field__input" id="followupCount" type="number" min="3" max="30" value="10">
+          </label>
+          <label class="field">Neçə gün
+            <input class="field__input" id="followupDays" type="number" min="1" max="14" value="3">
+          </label>
+        </div>
+        <button class="btn btn--primary" type="submit" id="followupBtn">Ev tapşırığı ver</button>
+        <div class="notice notice--info" id="followupNote" role="status" hidden></div>
+      </form>
     </div>
   </section>
 
@@ -182,6 +196,7 @@
     DURATION_CHOICES_MINUTES, LiveHostSocket, formatCountdown, participantRows,
   } from './assets/js/live-socket.js';
   import { joinLink } from './assets/js/live-pin.js';
+  import { followupBody, followupSummary } from './assets/js/followup.js';
   import {
     classProgress, displayUrl, formatPin, podium, stagePhase, visibleNames,
   } from './assets/js/projector.js';
@@ -414,6 +429,35 @@
         .catch(() => {});
     }
 
+    /* Səhvlərdən ev tapşırığı: yalnız bitmiş sessiyada və sessiya sinfə
+       bağlıdırsa görünür. Server <3 sual tapsa 400 + izah qaytarır. */
+    function mountFollowup(sessionId) {
+      const form = document.getElementById('followupForm');
+      const note = document.getElementById('followupNote');
+      const button = document.getElementById('followupBtn');
+      form.hidden = false;
+      note.hidden = true;
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const body = followupBody(
+          document.getElementById('followupCount').value,
+          document.getElementById('followupDays').value,
+        );
+        button.disabled = true;
+        try {
+          const result = await request(`/live/sessions/${sessionId}/followup`, { method: 'POST', body });
+          note.textContent = followupSummary(result);
+          note.className = 'notice notice--info';
+          button.textContent = 'Yenidən ver';
+        } catch (error) {
+          note.textContent = error.message || 'Ev tapşırığı verilmədi.';
+          note.className = 'notice notice--danger';
+        }
+        note.hidden = false;
+        button.disabled = false;
+      };
+    }
+
     /* ---- Proyektor ekranı ---- */
 
     const stage = document.getElementById('stage');
@@ -639,6 +683,7 @@
             renderLeaderboard(data.leaderboard);
             renderStage();
             showDifficultyStats(sessionId);
+            mountFollowup(sessionId);
             return;
           }
           if (data.type === 'error') showError(data.detail || 'Xəta');
