@@ -88,7 +88,7 @@ export function createBankCard(set, options = {}) {
   }
 
   if (options.note && set.status === 'processing') {
-    // AI işləyir: izahın yanında düşünən bayquş (Faza 5).
+    // AI işləyir: izahın yanında düşünən fil (Faza 5).
     card.append(createThinking(options.note));
   } else if (options.note) {
     const note = document.createElement('p');

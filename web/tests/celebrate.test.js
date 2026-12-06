@@ -16,7 +16,7 @@ describe('yekun reaksiya', () => {
     assert.equal(celebrationLevel(0, 0), 'none');
   });
 
-  test('aşağı nəticədə bayquş sevinmir, amma təşviq edir', () => {
+  test('aşağı nəticədə fil sevinmir, amma təşviq edir', () => {
     assert.equal(finishMood('great').mascot, 'happy');
     assert.equal(finishMood('low').mascot, 'idle');
     assert.ok(finishMood('low').line.length > 0);
@@ -47,9 +47,9 @@ describe('yekun reaksiya', () => {
   });
 });
 
-describe('quiz ekranlarında bayquş', () => {
+describe('quiz ekranlarında fil', () => {
   for (const page of ['tapsiriq.html', 'sessiya.html', 'qosul.html']) {
-    test(`${page}: nəticədə və bitişdə bayquş var`, () => {
+    test(`${page}: nəticədə və bitişdə fil var`, () => {
       const html = read(`../${page}`);
       assert.match(html, /id="verdictMascot"/);
       assert.match(html, /id="finishMascot"/);
@@ -63,7 +63,7 @@ describe('quiz ekranlarında bayquş', () => {
     assert.match(read('../tapsiriq.html'), /id="xpPop"/);
   });
 
-  test('boş siyahılar yatan bayquşu ortaq köməkçi ilə çəkir', () => {
+  test('boş siyahılar yatan fili ortaq köməkçi ilə çəkir', () => {
     for (const page of ['tapsiriqlar.html', 'tarixce.html', 'xulaseler.html', 'dersler.html', 'chatlar.html']) {
       const html = read(`../${page}`);
       assert.match(html, /createEmptyState\(/, page);
@@ -72,7 +72,7 @@ describe('quiz ekranlarında bayquş', () => {
   });
 });
 
-describe('«Bu gün» bayquşunun cümləsi', () => {
+describe('«Bu gün» filinin cümləsi', () => {
   test('bu gün XP qazanılıbsa sevinir', () => {
     assert.deepEqual(mascotLine({ todayXp: 30 }), { state: 'happy', text: 'Bu gün +30 XP. Əla gedirsən!' });
   });
@@ -91,7 +91,7 @@ describe('«Bu gün» bayquşunun cümləsi', () => {
   });
 });
 
-describe('müəllim ekranlarında bayquş (Faza 5)', () => {
+describe('müəllim ekranlarında fil (Faza 5)', () => {
   test('boş siyahılar ortaq köməkçi ilə çəkilir', () => {
     for (const page of ['muellim.html', 'suallar.html', 'hesabatlar.html', 'sessiyalar.html']) {
       const html = read(`../${page}`);
@@ -100,7 +100,7 @@ describe('müəllim ekranlarında bayquş (Faza 5)', () => {
     }
   });
 
-  test('AI fonda işləyəndə düşünən bayquş görünür', () => {
+  test('AI fonda işləyəndə düşünən fil görünür', () => {
     assert.match(read('../assets/js/bank-card.js'), /status === 'processing'[\s\S]{0,80}createThinking/);
     assert.match(read('../xulase.html'), /createThinking\('AI xülasəni/);
     assert.match(read('../suallar.html'), /aiMascot\.hidden = !processing/);
@@ -114,27 +114,27 @@ describe('müəllim ekranlarında bayquş (Faza 5)', () => {
     assert.match(html, /burstConfetti\(list/);
   });
 
-  test('gizli bayquş həqiqətən gizlənir', () => {
+  test('gizli fil həqiqətən gizlənir', () => {
     assert.match(read('../assets/css/components.css'), /\.mascot\[hidden\]\s*\{\s*display: none/);
   });
 });
 
-describe('hesabsız səhifələrdə bayquş (Faza 6)', () => {
-  test('dörd səhifənin lövhəsində bayquş var, abunə bitəndə yatır', () => {
+describe('hesabsız səhifələrdə fil (Faza 6)', () => {
+  test('dörd səhifənin lövhəsində fil var, abunə bitəndə yatır', () => {
     for (const page of ['giris.html', 'qeydiyyat.html', 'qosul.html']) {
       assert.match(read(`../${page}`), /mascot mascot--on-ink auth__mascot" data-mascot="idle"/, page);
     }
     assert.match(read('../bagli.html'), /auth__mascot" data-mascot="sleep"/);
   });
 
-  test('səhv şifrədə bayquş təəccüblənir, yazanda sakitləşir', () => {
+  test('səhv şifrədə fil təəccüblənir, yazanda sakitləşir', () => {
     const js = read('../assets/js/auth-page.js');
     assert.match(js, /setMascotState\(mascot, 'surprised'\)/);
     assert.match(js, /addEventListener\('input'/);
   });
 
-  test('paylaşım şəklində bayquş var (SVG mənbə)', () => {
-    assert.match(read('../assets/og-banner.svg'), /Maskot/);
+  test('paylaşım şəklində fil var (SVG mənbə)', () => {
+    assert.match(read('../assets/og-banner.svg'), /Maskot: eynəkli fil/);
   });
 
   test('hüquqi səhifələrin footer linki qara fonda yaşıl qalmır', () => {

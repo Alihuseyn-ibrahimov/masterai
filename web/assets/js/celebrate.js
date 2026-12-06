@@ -1,4 +1,4 @@
-/* Quiz ekranlarının reaksiyası: bayquş, «+10 XP», xalın sayılması,
+/* Quiz ekranlarının reaksiyası: fil, «+10 XP», xalın sayılması,
  * konfetti (2026-11-02, «Dəftər + maskot» Faza 4).
  *
  * NİYƏ AYRICA MODUL: üç quiz ekranı var (ev tapşırığı, canlı sessiya,
@@ -27,7 +27,7 @@ export function celebrationLevel(correct, total) {
   return 'low';
 }
 
-/** Səviyyəyə görə bayquşun vəziyyəti və altındakı cümlə. */
+/** Səviyyəyə görə filin vəziyyəti və altındakı cümlə. */
 export function finishMood(level) {
   if (level === 'great') return { mascot: 'happy', line: 'Əla nəticə!' };
   if (level === 'good') return { mascot: 'happy', line: 'Yaxşı iş. Səhvlərin izahını bir də oxu.' };
@@ -39,7 +39,7 @@ export function prefersReducedMotion(win = globalThis.window) {
   return Boolean(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 
-/** Cavabdan sonra: bayquş sevinir və ya təəccüblənir, düzgündə «+10 XP»
+/** Cavabdan sonra: fil sevinir və ya təəccüblənir, düzgündə «+10 XP»
  *  çipi yenidən «atılır». Element tapılmasa sükutla keçir (qonaq ekranında
  *  XP çipi yoxdur: qonağın nəticəsi tarixçəyə düşmür). */
 export function reactToAnswer(root, isCorrect) {
@@ -116,7 +116,7 @@ export function burstConfetti(host, { win = globalThis.window, count = 24 } = {}
   return layer;
 }
 
-/** Yekun kart: xal sayılır, bayquş səviyyəyə görə reaksiya verir,
+/** Yekun kart: xal sayılır, fil səviyyəyə görə reaksiya verir,
  *  80%+ nəticədə konfetti. `ids` - kartdakı elementlərin ID-ləri. */
 export function celebrateFinish(root, correct, total) {
   const level = celebrationLevel(correct, total);

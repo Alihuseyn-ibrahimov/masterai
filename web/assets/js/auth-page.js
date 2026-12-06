@@ -37,7 +37,7 @@ export function redirectIfAlreadyLoggedIn() {
  */
 export function wireAuthForm({ form, errorBox, submitButton, submit }) {
   const idleLabel = submitButton.textContent;
-  // Lövhədəki bayquş (Faza 6): səhv şifrədə təəccüblənir, yenidən yazanda sakitləşir.
+  // Lövhədəki fil (Faza 6): səhv şifrədə təəccüblənir, yenidən yazanda sakitləşir.
   mountMascots();
   const mascot = document.querySelector('.auth__mascot');
   form.addEventListener('input', () => {
