@@ -15,7 +15,7 @@ _READ = re.compile(r"""(?:environ|env)\.get\(\s*["']([A-Z][A-Z0-9_]+)["']|getenv
 
 def env_names() -> set[str]:
     names = set()
-    for folder in ("server", "pipeline"):
+    for folder in ("server", "pipeline", "telegram_bot"):
         for path in (ROOT / folder).rglob("*.py"):
             for match in _READ.finditer(path.read_text(encoding="utf-8")):
                 names.add(next(g for g in match.groups() if g))

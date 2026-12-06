@@ -8,7 +8,7 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2790 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 439 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2823 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 439 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
 Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
@@ -707,6 +707,11 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
   dayandırmır. **Tələ:** Notion-a (MCP ilə) yazanda sətir əvvəlindəki adi boşluqlar itdi - `Kod`-da girinti
   NBSP ilə yazılır, sinxron onu boşluğa çevirir. Veb: təkrar quiz panelində «Notion-dan yenilə».
   MCP: `sync_notion`.
+- **Telegram botu (`telegram_bot/`, systemd `masterai-bot`):** müəllim «ilk 3 dərsdən 12 sual» yazır →
+  sinxron → kumulyativ bank → `TELEGRAM_QUIZ_CHAT` sinfində sessiya → PIN + tələbə/proyektor linki; sessiya
+  bitəndə nəticəni özü yazır (izlənən sessiyalar `TELEGRAM_BOT_STATE_PATH`-dədir). Sessiyanı müəllim proyektorda
+  özü başladır. Yalnız `TELEGRAM_ALLOWED_USER_IDS`. Token yoxdursa deploy botu qurmur. **Tələ:** systemd
+  `EnvironmentFile` sətir sonundakı `# şərh`-i dəyərə qatır; `httpx` INFO jurnalı tokenli URL yazır (söndürülüb).
 
 ## Server silindi, sıfırdan qurulma (2026-10-30)
 

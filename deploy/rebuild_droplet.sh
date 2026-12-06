@@ -162,6 +162,24 @@ UNIT
 systemctl daemon-reload
 systemctl enable -q --now masterai-backup.timer
 
+step "7c/9 Telegram quiz botu"
+# Token .env-də yoxdursa bot qurulmur (və əvvəl qurulubsa dayandırılır).
+if grep -qE '^TELEGRAM_BOT_TOKEN=[^[:space:]#]+' "$SRV/.env"; then
+  grep -q "^TELEGRAM_BOT_STATE_PATH=" "$SRV/.env" \
+    || echo "TELEGRAM_BOT_STATE_PATH=$SRV/data/telegram_bot.json" >> "$SRV/.env"
+  cp "$SRV/deploy/masterai-bot.service" /etc/systemd/system/masterai-bot.service
+  systemctl daemon-reload
+  systemctl enable -q masterai-bot
+  systemctl restart masterai-bot
+  sleep 3
+  systemctl is-active masterai-bot || journalctl -u masterai-bot -n 30 --no-pager
+else
+  if [ -f /etc/systemd/system/masterai-bot.service ]; then
+    systemctl disable -q --now masterai-bot || true
+  fi
+  echo "TELEGRAM_BOT_TOKEN yoxdur - bot atlandı"
+fi
+
 step "8/9 statik sayt + nginx"
 rsync -a --delete --exclude tests "$SRV/web/" "$WEB/"
 chmod -R a+rX "$WEB"

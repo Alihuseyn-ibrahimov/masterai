@@ -1,0 +1,16 @@
+[Unit]
+Description=MasterAI Telegram quiz botu
+# Bot backend-i 127.0.0.1:8110-da çağırır.
+After=network-online.target masterai.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/masterai
+EnvironmentFile=/opt/masterai/.env
+ExecStart=/opt/masterai/.venv/bin/python -m telegram_bot
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
