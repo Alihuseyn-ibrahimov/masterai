@@ -72,6 +72,21 @@ if ! command -v google-chrome >/dev/null 2>&1; then
 fi
 apt-get clean
 
+# Kod yoxlayıcısı (Telegram botu tələbə .py faylını Docker-də yoxlayır) YALNIZ .env-də
+# CODE_CHECKER_ENABLED=true olanda quraşdırılır: Docker + python:3.12-slim ~600 MB tutur,
+# disk isə kiçikdir. Yer azdırsa quraşdırma atlanır və bot «Docker yoxdur» deyir.
+if grep -qE '^CODE_CHECKER_ENABLED=(true|1|yes)[[:space:]]*$' "$SRV/.env" 2>/dev/null; then
+  if command -v docker >/dev/null 2>&1; then
+    echo "Docker artıq var"
+  elif [ "$(df --output=avail -m / | tail -1 | tr -d ' ')" -lt 1500 ]; then
+    echo "XƏBƏRDARLIQ: diskdə 1.5 GB boş yer yoxdur, Docker quraşdırılmadı (deploy/VPS_MAINTENANCE.md)"
+  else
+    apt-get install -y -qq docker.io
+    systemctl enable -q --now docker
+  fi
+  command -v docker >/dev/null 2>&1 && docker pull -q python:3.12-slim >/dev/null || true
+fi
+
 step "4/9 kod ($REPO_URL, $BRANCH)"
 if [ -d "$SRV/.git" ]; then
   git -C "$SRV" fetch -q origin "$BRANCH"
