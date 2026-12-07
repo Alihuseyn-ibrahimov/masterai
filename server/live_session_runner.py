@@ -21,9 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timezone
 
 from pipeline.difficulty import breakdown
+from server import sheet_export
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_SESSION_DURATION_SECONDS = 180
 
@@ -278,6 +282,16 @@ async def record_answer(
     return answer
 
 
+def _export_to_sheet(session_id: int, session: dict, report: dict, question_set_store) -> None:
+    """Nəticəni Google Sheet-ə göndərir (fonda: sessiyanın bitməsini gözlətmir, xəta atmır)."""
+    try:
+        bank = question_set_store.get(session["question_set_id"]) or {}
+        title = bank.get("title") or f"Sessiya {session_id}"
+        asyncio.get_running_loop().run_in_executor(None, sheet_export.export_session, session_id, title, report)
+    except Exception:  # noqa: BLE001 - sessiya bitməsinə mane olmamalıdır
+        logger.exception("sheet_export başlamadı")
+
+
 async def _finish_session_if_ready(
     session_id: int, *, session_store, question_set_store, connection_manager
 ) -> bool:
@@ -301,6 +315,7 @@ async def _finish_session_if_ready(
     session_store.set_status(session_id, "finished")
     report = compute_report(session_id, session_store=session_store, question_set_store=question_set_store)
     session_store.save_report(session_id, json.dumps(report, ensure_ascii=False))
+    _export_to_sheet(session_id, session, report, question_set_store)
     finish_payload = {
         "total_questions": total,
         "leaderboard": _leaderboard(session_id, session_store=session_store),
