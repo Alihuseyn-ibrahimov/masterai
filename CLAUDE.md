@@ -2060,3 +2060,12 @@ Sessiya bitəndə (`_finish_session_if_ready`) `server/sheet_export.py` hesabat�
 Tələbə-sətir uyğunlaşdırması `deploy/sheets/results_webapp.gs`-dədir (ə/e, ı/i, söz sırası fərqi; «Rüfət Məmmədov 1/2» kimi eyni adlılar adın sonundakı nömrə ilə);
 tanınmayan ad və cədvəldə olmayan tarix «Tanınmadı» vərəqinə düşür. Cədvəl: «Cədvəl» (53 tarix, bazar ertəsi/çərşənbə), «Nəticələr», «Tanınmadı».
 Quraşdırma: `deploy/sheets/README.md`. Tələ: Apps Script POST-u 302 ilə yönləndirir, httpx `follow_redirects=True` olmalıdır.
+
+## Yalnız bir qrup saxlamaq (2026-12-07)
+
+İstifadəçi: «saytda yalnız Afina qrupu qalsın». Qrup silmə API-si YOXDUR, ona görə
+`deploy/keep_only_chats.py` (əl ilə, VPS-də): `--keep Afina` əvvəl göstərir, `--apply`
+hər bazanın surətini `/var/backups/masterai/before-keep-only-*`-a alıb qalan QRUP çatlarını və
+onlara bağlı dərs/tapşırıq/sessiya/mesaj/ödənişi silir. Birbaşa çatlar, hesablar, xərclər qalır;
+konspekt dərcdən çıxır, silinmir. Banklar yalnız `--delete-banks` (saxlanan qrupda işlənməyənlər)
+və ya `--delete-bank-ids` ilə silinir. Ad bir qrupa uyğun gəlməsə heç nə etmir.
