@@ -36,6 +36,37 @@ class Exercise(BaseModel):
     tests: list[CheckCase] = Field(min_length=1)
 
 
+class ExerciseSpecError(ValueError):
+    """Qısa tapşırıq təsvirində (Notion) səhv: müəllimə sətir nömrəsi ilə göstərilir."""
+
+
+def parse_tests_text(text: str, function: str) -> list[CheckCase]:
+    """«cut_cem([1, 2, 3, 4]) => 6» sətirləri → test halları. Hər sətir bir test;
+    `=>` solda funksiya çağırışı, sağda gözlənilən nəticə (Python literalı)."""
+    import ast
+
+    cases: list[CheckCase] = []
+    for number, raw in enumerate(text.replace("\u00a0", " ").splitlines(), 1):
+        line = raw.strip()
+        if not line:
+            continue
+        call, arrow, expected = line.partition("=>")
+        call, expected = call.strip(), expected.strip()
+        if not arrow or not call or not expected:
+            raise ExerciseSpecError(f"Test {number}: «çağırış => gözlənilən» formatı lazımdır")
+        if not call.startswith(f"{function}("):
+            raise ExerciseSpecError(f"Test {number}: çağırış «{function}(...)» ilə başlamalıdır")
+        try:
+            ast.parse(call, mode="eval")
+            ast.literal_eval(expected)
+        except (SyntaxError, ValueError):
+            raise ExerciseSpecError(f"Test {number}: çağırış və ya gözlənilən nəticə Python kimi oxunmur") from None
+        cases.append(CheckCase(name=f"test {len(cases) + 1}", call=call, expected=expected))
+    if not cases:
+        raise ExerciseSpecError("Test halı yoxdur")
+    return cases
+
+
 def load_exercise(exercise_id: str) -> Exercise:
     path = EXERCISES_DIR / f"{exercise_id}.json"
     if not path.is_file() or path.parent != EXERCISES_DIR:

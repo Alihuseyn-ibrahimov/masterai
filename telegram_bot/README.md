@@ -104,3 +104,10 @@ başlıqda `yoxla <tapşırıq> <tələbənin adı>` yazır; bot faylı `code_ch
 (şəbəkə yox, 256 MB, 0.5 CPU) tapşırığın testləri ilə yoxlayıb `3/5 (60%)` + kəsilən testləri göndərir.
 `/tapsiriqlar` siyahını göstərir; yeni tapşırıq `code_checker/exercises/*.json`. AutoGen rəyi burada YOXDUR
 (serverə qoyulmur), bal yalnız testlərdəndir. Bot yalnız icazəli istifadəçilərin faylını qəbul edir.
+
+## Kod tapşırıqları Notion-dan (2026-12-07)
+
+Tapşırığı Notion-da «Kod tapşırıqları» bazasına yazırsan, bot onu hər yoxlamada (60 san keş) özü oxuyur:
+deploy və ya botа yazmaq lazım deyil. Sütunlar: `Ad`, `Funksiya`, `Tapşırıq`, `Testlər` (hər sətir
+`çağırış => gözlənilən`), `Dərs №`, `Status` (yalnız `Hazır`). Fayl başlığı: `yoxla <Ad> <tələbə>` və ya `yoxla dərs 3 <tələbə>`.
+Baza «MasterAI» integration ilə paylaşılmalıdır. Repodakı JSON tapşırıqlar da işləyir.

@@ -19,8 +19,8 @@ def _runner(ok_count, total=5):
 
 def test_parse_check_request():
     r = parse_check_request("Yoxla CUT_EDEDLERIN_CEMI Əli Vəliyev")
-    assert (r.exercise_id, r.student) == ("cut_ededlerin_cemi", "Əli Vəliyev")
-    assert parse_check_request("yoxla").exercise_id == ""
+    assert r.text == "CUT_EDEDLERIN_CEMI Əli Vəliyev"
+    assert parse_check_request("yoxla").text == ""
     assert parse_check_request("salam") is None
 
 
@@ -33,7 +33,7 @@ def test_check_reports_score_and_failures():
 
 @pytest.mark.parametrize("caption,data,available,message", [
     ("yoxla", b"x", True, "Tapşırığın adını yaz"),
-    ("yoxla yoxdur_bele", b"x", True, "adlı tapşırıq yoxdur"),
+    ("yoxla yoxdur_bele", b"x", True, "adlı tapşırıq tapılmadı"),
     ("yoxla cut_ededlerin_cemi", b"x" * 200_000, True, "çox böyükdür"),
     ("yoxla cut_ededlerin_cemi", b"\xff\xfe", True, "UTF-8"),
     ("yoxla cut_ededlerin_cemi", b"x", False, "Docker işləmir"),
