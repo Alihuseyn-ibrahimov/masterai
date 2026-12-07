@@ -2052,3 +2052,11 @@ Chrome-da yenidən sınanmalıdır.
 
 Ad seçimi ilə bağlı: repoda `masternr1/` (Master NR 1 tədris mərkəzi üçün AI
 müştəri köməkçisi) mövcuddur — fərqli məhsuldur, adların oxşarlığına diqqət et.
+
+## Quiz nəticələri → Google Sheet (2026-12-07)
+
+Sessiya bitəndə (`_finish_session_if_ready`) `server/sheet_export.py` hesabatı Google Apps Script veb-tətbiqinə POST edir
+(`RESULTS_SHEET_WEBHOOK_URL`, `RESULTS_SHEET_SECRET`; boşdursa heç nə). Fonda işləyir, xəta sessiyanı dayandırmır. Google açarı serverdə YOXDUR.
+Tələbə-sətir uyğunlaşdırması `deploy/sheets/results_webapp.gs`-dədir (ə/e, ı/i, söz sırası fərqi; «Rüfət Məmmədov 1/2» kimi eyni adlılar adın sonundakı nömrə ilə);
+tanınmayan ad və cədvəldə olmayan tarix «Tanınmadı» vərəqinə düşür. Cədvəl: «Cədvəl» (53 tarix, bazar ertəsi/çərşənbə), «Nəticələr», «Tanınmadı».
+Quraşdırma: `deploy/sheets/README.md`. Tələ: Apps Script POST-u 302 ilə yönləndirir, httpx `follow_redirects=True` olmalıdır.
