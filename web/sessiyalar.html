@@ -94,6 +94,10 @@
         Bütün sessiya üçün ümumi vaxtdır. Hər tələbə öz sürəti ilə irəliləyir.
       </p>
       <div class="row" id="durationChoices"></div>
+      <label class="field">
+        <span class="field__label">Və ya özün yaz (dəqiqə, 1-180)</span>
+        <input class="field__input" id="customMinutes" type="number" inputmode="numeric" min="1" max="180" step="1" placeholder="məs. 25">
+      </label>
       <button class="btn btn--primary btn--lg" type="button" id="startBtn" disabled>
         Sessiyanı başlat
       </button>
@@ -193,7 +197,7 @@
   import { statusBadge } from './assets/js/subjects.js';
   import { hasLevelStats, renderDifficultyStats } from './assets/js/difficulty.js';
   import {
-    DURATION_CHOICES_MINUTES, LiveHostSocket, formatCountdown, participantRows,
+    DURATION_CHOICES_MINUTES, LiveHostSocket, parseCustomMinutes, formatCountdown, participantRows,
   } from './assets/js/live-socket.js';
   import { joinLink } from './assets/js/live-pin.js';
   import { followupBody, followupSummary } from './assets/js/followup.js';
@@ -331,12 +335,22 @@
       button.textContent = `${minutes} dəq`;
       button.addEventListener('click', () => {
         selectedMinutes = minutes;
+        customMinutes.value = '';
         for (const other of choices.children) {
           other.className = other === button ? 'btn btn--primary btn--sm' : 'btn btn--secondary btn--sm';
         }
       });
       choices.append(button);
     }
+    // Əl ilə yazılan vaxt düymələri əvəz edir; yararsız dəyərdə əvvəlki seçim qalır.
+    const customMinutes = document.getElementById('customMinutes');
+    customMinutes.addEventListener('input', () => {
+      const minutes = parseCustomMinutes(customMinutes.value);
+      customMinutes.setAttribute('aria-invalid', String(customMinutes.value !== '' && minutes === null));
+      if (minutes === null) return;
+      selectedMinutes = minutes;
+      for (const other of choices.children) other.className = 'btn btn--secondary btn--sm';
+    });
 
     function renderParticipants() {
       const container = document.getElementById('participants');

@@ -5,7 +5,9 @@ import {
   DURATION_CHOICES_MINUTES,
   LiveHostSocket,
   LivePlaySocket,
+  MAX_CUSTOM_MINUTES,
   formatCountdown,
+  parseCustomMinutes,
   participantRows,
   progressPercent,
 } from '../assets/js/live-socket.js';
@@ -76,6 +78,15 @@ describe('participantRows', () => {
 
 test('vaxt seçimləri 1-10 dəqiqə aralığındadır', () => {
   assert.ok(DURATION_CHOICES_MINUTES.every((m) => m >= 1 && m <= 10));
+});
+
+test('əl ilə yazılan vaxt: 1-180 tam dəqiqə, qalanı null', () => {
+  assert.equal(parseCustomMinutes('25'), 25);
+  assert.equal(parseCustomMinutes(' 45 '), 45);
+  assert.equal(parseCustomMinutes(String(MAX_CUSTOM_MINUTES)), MAX_CUSTOM_MINUTES);
+  for (const bad of ['', '0', '-5', '2.5', 'abc', '181', null, undefined]) {
+    assert.equal(parseCustomMinutes(bad), null, String(bad));
+  }
 });
 
 class FakeSocket {

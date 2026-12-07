@@ -39,6 +39,17 @@ export function formatCountdown(seconds) {
 /** Müəllimin seçə biləcəyi vaxt büdcələri (dəqiqə). */
 export const DURATION_CHOICES_MINUTES = [1, 2, 3, 5, 10];
 
+/** Əl ilə yazılan vaxtın yuxarı həddi (dəqiqə): 3 saat - bir dərsdən uzun sessiya olmur. */
+export const MAX_CUSTOM_MINUTES = 180;
+
+/** Müəllimin yazdığı dəqiqəni yoxlayır: 1..MAX_CUSTOM_MINUTES tam ədəd, yoxsa `null`. */
+export function parseCustomMinutes(raw) {
+  const text = String(raw ?? '').trim();
+  if (!/^\d+$/.test(text)) return null;
+  const minutes = Number(text);
+  return minutes >= 1 && minutes <= MAX_CUSTOM_MINUTES ? minutes : null;
+}
+
 /** İştirakçı tərəqqisini faizə çevirir. */
 export function progressPercent(answered, total) {
   if (!total || total <= 0) return 0;
