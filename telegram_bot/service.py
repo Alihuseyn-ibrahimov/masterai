@@ -109,6 +109,13 @@ class QuizService:
                       title=title, lessons=lessons, missing=missing, per_source=quiz["per_source"],
                       question_count=quiz["question_set"]["question_count"])
 
+    def recent_sessions(self) -> list[dict]:
+        """Sinifdəki son sessiyalar (saytdan açılanlar da): botun izləməsi üçün."""
+        try:
+            return self.client.call("GET", "/live/sessions", params={"limit": 20}) or []
+        except MasterAIError as exc:
+            raise BotError(f"Sessiya siyahısı oxunmadı: {exc}") from None
+
     def report(self, session_id: int) -> dict | None:
         """Bitmiş sessiyanın hesabatı; hələ bitməyibsə `None`."""
         try:

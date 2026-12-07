@@ -416,6 +416,15 @@ class LiveSessionInfo(BaseModel):
     created_by: int | None = None
 
 
+class RecentLiveSession(BaseModel):
+    """Müəllimin siniflərindəki son sessiyalar: Telegram botu nəticəni izləsin."""
+
+    id: int
+    status: str
+    title: str
+    created_at: str
+
+
 class ChatLiveSessionInfo(BaseModel):
     """Çatda görünən sessiya kartı.
 

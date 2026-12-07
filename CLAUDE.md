@@ -734,7 +734,7 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
 - **Səhvlərdən ev tapşırığı:** `POST /live/sessions/{id}/followup` (`server/followup.py`, saf funksiya): quizdə səhv
   cavablanan suallar (ən çox səhv əvvəl) + həmin mövzuların quizdə OLMAYAN suallarından (import bankları) yeni bank
   (`material_kind="followup"`, kumulyativ «son quizlər» istisnasına düşmür) → sinfə ev tapşırığı + çat bildirişi.
-  <3 sual → 400. Botda nəticədən sonra «Ev tapşırığı ver» düyməsi (yalnız səhv olanda). Veb: `sessiyalar.html`-də «Sessiya bitdi» kartında sual sayı + gün sahəsi və düymə (`followup.js`); bot sessiyanı yalnız ÖZÜ yaratdıqda izləyir, saytdan başladılanda düymə yalnız vebdədir.
+  <3 sual → 400. Botda nəticədən sonra «Ev tapşırığı ver» düyməsi (yalnız səhv olanda). Veb: `sessiyalar.html`-də «Sessiya bitdi» kartında sual sayı + gün sahəsi və düymə (`followup.js`); bot əvvəl sessiyanı yalnız ÖZÜ yaratdıqda izləyirdi; 2026-12-07-dən `GET /live/sessions` (müəllimin siniflərinin son sessiyaları) ilə saytdan açılanı da izləyir (`Bot.adopt_site_sessions`, ilk baxışda köhnələr xəbərsiz keçilir, `State.seen`).
 - **Dərsdən əvvəl xatırlatma (bot, `telegram_bot/reminders.py`):** MasterAI dərsləri + `.env` həftəlik cədvəli
   (`TELEGRAM_LESSON_SCHEDULE`, Bakı vaxtı), `TELEGRAM_REMIND_MINUTES` əvvəl müəllimə bir dəfə + «quiz:…» düymələri;
   qrupa yalnız `TELEGRAM_GROUP_REMINDER=true` ilə.

@@ -114,6 +114,8 @@ class State:
     reminded: dict[str, float] = field(default_factory=dict)
     # bank_id (str) → {"chat", "title", "stage": summary|cards|review, "since"}: konspekt + kart işləri.
     materials: dict[str, dict] = field(default_factory=dict)
+    # Botun artıq gördüyü sessiya id-ləri; None = hələ heç vaxt baxılmayıb (köhnələr xəbərsiz keçilir).
+    seen: list[int] | None = None
 
     @classmethod
     def load(cls, path: Path | None) -> "State":
@@ -122,7 +124,7 @@ class State:
                 raw = json.loads(path.read_text("utf-8"))
                 return cls(raw.get("offset"), raw.get("watches") or {}, raw.get("last"),
                            raw.get("notified") or {}, raw.get("reminded") or {},
-                           raw.get("materials") or {})
+                           raw.get("materials") or {}, raw.get("seen"))
             except (ValueError, OSError):
                 logger.warning("bot state oxunmadı, sıfırdan başlayır")
         return cls()
@@ -132,7 +134,7 @@ class State:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"offset": self.offset, "watches": self.watches, "last": self.last,
                                       "notified": self.notified, "reminded": self.reminded,
-                                      "materials": self.materials}), "utf-8")
+                                      "materials": self.materials, "seen": self.seen}), "utf-8")
             tmp.replace(path)
 
 
@@ -491,7 +493,7 @@ class Bot:
         self.check_requests()
         self.check_reminders(now)
         self.check_materials(now)
-        changed = False
+        changed = self.adopt_site_sessions(now)
         for sid, watch in list(self.state.watches.items()):
             try:
                 done = self._send_result(watch["chat"], int(sid), watch["title"], to_group=True)
@@ -505,6 +507,33 @@ class Bot:
                 changed = True
         if changed:
             self.state.save(self.config.state_path)
+
+    def adopt_site_sessions(self, now: float) -> bool:
+        """Saytdan açılan sessiyanı da izləməyə götürür: bitəndə nəticə müəllimə gəlir.
+
+        İlk baxışda mövcud sessiyalar «görülmüş» sayılır, köhnə nəticələr yağmasın."""
+        try:
+            rows = self.service.recent_sessions()
+        except BotError as exc:
+            logger.warning("%s", exc)
+            return False
+        ids = [int(r["id"]) for r in rows]
+        first = self.state.seen is None
+        seen = set(self.state.seen or [])
+        targets = sorted(self.config.allowed)
+        changed = first
+        for row in rows:
+            sid = int(row["id"])
+            if sid in seen:
+                continue
+            seen.add(sid)
+            changed = True
+            if first or str(sid) in self.state.watches or row.get("status") == "finished" or not targets:
+                continue
+            self.state.watches[str(sid)] = {"chat": targets[0], "title": row.get("title") or "Canlı sessiya",
+                                            "since": now}
+        self.state.seen = sorted(seen | set(ids))[-200:]
+        return changed
 
     def check_reminders(self, now: float) -> int:
         """Yaxınlaşan dərs üçün müəllimə (və istəsə qrupa) bir dəfə xatırlatma."""
