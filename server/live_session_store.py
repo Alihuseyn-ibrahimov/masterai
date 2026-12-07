@@ -182,6 +182,20 @@ class LiveSessionStore:
             row = cur.fetchone()
             return dict(row) if row else None
 
+    def list_recent_in_chats(self, chat_ids: list[int], limit: int = 20) -> list[dict]:
+        """Verilmiş çatların ən son sessiyaları (Telegram botu saytdan açılanı da görsün)."""
+        if not chat_ids:
+            return []
+        with self._lock:
+            placeholders = ",".join("?" for _ in chat_ids)
+            cur = self._conn.execute(
+                "SELECT id, question_set_id, status, created_at, chat_id "
+                f"FROM live_sessions WHERE chat_id IN ({placeholders}) "
+                "ORDER BY id DESC LIMIT ?",
+                (*chat_ids, limit),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
     def latest_for_question_sets(self, question_set_ids: list[int]) -> dict | None:
         """Verilmiş sual banklarına aid ƏN SON sessiya.
 

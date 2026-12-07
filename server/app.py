@@ -214,6 +214,7 @@ from .models import (
     BadgeInfo,
     ChatInfo,
     ChatLiveSessionInfo,
+    RecentLiveSession,
     ChatMemberInfo,
     CreateChatRequest,
     CreateHomeworkAssignmentRequest,
@@ -4510,6 +4511,30 @@ def get_chat_live_session(
         started_by_user_id=session["created_by"],
         pin=(session["pin"] or None) if user["is_teacher"] else None,
     )
+
+
+@app.get("/live/sessions", response_model=list[RecentLiveSession])
+def list_recent_live_sessions(
+    limit: int = 20,
+    user: dict = Depends(get_current_teacher),
+    live_sessions: LiveSessionStore = Depends(get_live_session_store),
+    question_sets: QuestionSetStore = Depends(get_question_set_store),
+    chats: ChatStore = Depends(get_chat_store),
+) -> list[RecentLiveSession]:
+    """Müəllimin üzv olduğu (öz kursundakı) siniflərin son sessiyaları."""
+    chat_ids = [
+        c["id"] for c in chats.list_by_user(user["id"])
+        if _same_course((chats.get(c["id"]) or {}).get("course_id"), user)
+    ]
+    rows = live_sessions.list_recent_in_chats(chat_ids, max(1, min(limit, 50)))
+    out = []
+    for row in rows:
+        qs = question_sets.get(row["question_set_id"])
+        out.append(RecentLiveSession(
+            id=row["id"], status=row["status"], created_at=row["created_at"],
+            title=qs["title"] if qs else "Canlı sessiya",
+        ))
+    return out
 
 
 @app.get("/live/sessions/{session_id}/join-qr", response_model=LiveJoinQr)

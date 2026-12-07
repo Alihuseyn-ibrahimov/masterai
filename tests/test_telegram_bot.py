@@ -531,3 +531,32 @@ def test_reminder_quiz_button_launches_quiz(env, tmp_path):
     assert bot.telegram.answered[0] == ("cb1", "Hazırlanır")
     assert any("PIN:" in t for _, t in bot.telegram.sent)
     assert len(bot.state.watches) == 1
+
+
+def test_site_session_is_adopted_and_result_pushed(env, tmp_path):
+    bot = _bot(env, tmp_path, [])
+    # İlk baxış: köhnə sessiyalar xəbərsiz keçilir.
+    old = env["service"].launch(QuizRequest((2,), None, 3))
+    bot._last_watch = -10**9
+    bot.check_watches()
+    assert bot.state.watches == {} and old.session_id in bot.state.seen
+
+    # Sayt sonradan yeni sessiya açır (bot.launch əvəzinə birbaşa servis, watch qoymadan).
+    launch = env["service"].launch(QuizRequest((2, 3), None, 5))
+    bot._last_watch = -10**9
+    bot.check_watches()
+    assert str(launch.session_id) in bot.state.watches
+    assert bot.state.watches[str(launch.session_id)]["chat"] == 7
+
+    env["sessions"].set_status(launch.session_id, "finished")
+    bot._last_watch = -10**9
+    bot.check_watches()
+    assert bot.state.watches == {}
+    assert any("Sessiya bitdi" in t or "Nəticə" in t for _, t in bot.telegram.sent)
+
+
+def test_recent_sessions_endpoint_lists_class_sessions(env):
+    launch = env["service"].launch(QuizRequest((2, 3), None, 5))
+    rows = env["service"].recent_sessions()
+    assert [r["id"] for r in rows] == [launch.session_id]
+    assert rows[0]["title"] == launch.title and rows[0]["status"] == "waiting"
