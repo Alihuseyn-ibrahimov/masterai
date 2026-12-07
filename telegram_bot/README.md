@@ -95,3 +95,12 @@ edir, ikisi hazır olanda önizləmə + «Sinfə dərc et» / «Hələ yox» gö
 Xülasələr / Kartlarım-da görür və AI tutor dərc olunmuş konspekti mənbə kimi işlədir. Dərc qərarı
 müəllimdədir (konspektdə rəqəmsiz uydurma cümləni avtomatik yoxlama tutmur). İş 2 saatda bitməsə bot
 deyir və izləməni dayandırır.
+
+## Tələbə kodunun yoxlanması (Docker)
+
+`CODE_CHECKER_ENABLED=true` (şərhsiz) olanda deploy Docker + `python:3.12-slim` quraşdırır
+(~600 MB, diskdə 1.5 GB boş yer yoxdursa atlanır). Müəllim tələbənin `.py` faylını bota göndərir,
+başlıqda `yoxla <tapşırıq> <tələbənin adı>` yazır; bot faylı `code_checker` sandbox-unda
+(şəbəkə yox, 256 MB, 0.5 CPU) tapşırığın testləri ilə yoxlayıb `3/5 (60%)` + kəsilən testləri göndərir.
+`/tapsiriqlar` siyahını göstərir; yeni tapşırıq `code_checker/exercises/*.json`. AutoGen rəyi burada YOXDUR
+(serverə qoyulmur), bal yalnız testlərdəndir. Bot yalnız icazəli istifadəçilərin faylını qəbul edir.

@@ -18,6 +18,7 @@ class TelegramError(Exception):
 class TelegramAPI:
     def __init__(self, token: str, *, transport: httpx.BaseTransport | None = None) -> None:
         # Long polling 25 san gözləyir: oxuma vaxtı ondan uzun olmalıdır.
+        self._token = token
         self._http = httpx.Client(base_url=f"{API}/bot{token}", timeout=httpx.Timeout(40, connect=10),
                                   transport=transport)
 
@@ -50,6 +51,23 @@ class TelegramAPI:
 
     def answer_callback(self, callback_id: str, text: str = "") -> None:
         self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:200]})
+
+    def download_document(self, file_id: str, limit: int) -> bytes:
+        """Telegram faylını yükləyir (`limit` baytdan böyükdürsə xəta). Token URL-dədir -
+        xəta mətninə URL qoyulmur."""
+        info = self._call("getFile", {"file_id": file_id})
+        path = info.get("file_path") if isinstance(info, dict) else None
+        if not path:
+            raise TelegramError("getFile: fayl yolu yoxdur")
+        if int(info.get("file_size") or 0) > limit:
+            raise TelegramError("fayl çox böyükdür")
+        try:
+            r = self._http.get(f"{API}/file/bot{self._token}/{path}")
+        except httpx.HTTPError as exc:
+            raise TelegramError(f"fayl yüklənmədi ({type(exc).__name__})") from None
+        if r.status_code != 200:
+            raise TelegramError(f"fayl yüklənmədi ({r.status_code})")
+        return r.content[: limit + 1]
 
     def clear_buttons(self, chat_id: int, message_id: int) -> None:
         """Düymə bir dəfə basılsın: basılandan sonra mesajdan silinir."""

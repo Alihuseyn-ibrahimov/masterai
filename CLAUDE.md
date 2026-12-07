@@ -738,6 +738,9 @@ MCQ, hər sətir bir sual). AI generasiyası İŞLƏDİLMİR.
 - **Dərsdən əvvəl xatırlatma (bot, `telegram_bot/reminders.py`):** MasterAI dərsləri + `.env` həftəlik cədvəli
   (`TELEGRAM_LESSON_SCHEDULE`, Bakı vaxtı), `TELEGRAM_REMIND_MINUTES` əvvəl müəllimə bir dəfə + «quiz:…» düymələri;
   qrupa yalnız `TELEGRAM_GROUP_REMINDER=true` ilə.
+- **Tələbə kodu (bot, `telegram_bot/codecheck.py`):** müəllim `.py` faylını bota göndərir, başlıqda `yoxla <tapşırıq> <ad>` →
+  `code_checker` Docker sandbox-u (gün 19) testlərlə yoxlayır, `3/5 (60%)` + kəsilən testlər. YALNIZ `CODE_CHECKER_ENABLED=true`
+  olanda deploy Docker qurur (~600 MB, disk <1.5 GB boşdursa atlanır); AutoGen rəyi serverdə YOXDUR.
 - **Konspekt + flashcard (bot):** `<link> N-ci dərs konspekt` → sualsız `text` bankı (avtomatik konspekt) → 15 kart →
   önizləmə + «Sinfə dərc et» (konspekt + kartlar; tutor dərc olunmuş konspekti görür). İş `materials` state-dədir.
 

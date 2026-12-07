@@ -16,6 +16,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from server.notion_sync import NotionClient, notion_config
+from telegram_bot.codecheck import (
+    CodeCheckError, CodeChecker, MAX_FILE_BYTES, format_exercises, parse_check_request,
+)
 from telegram_bot.drafts import DraftError, DraftService, format_draft, page_text, page_title, parse_draft_request
 from telegram_bot.parse import parse_request
 from telegram_bot.reminders import format_group_reminder, format_reminder, parse_schedule, upcoming
@@ -46,6 +49,8 @@ HELP = (
     "• <link> 9-cu dərs, 10 sual\n"
     "Suallar Notion-a «Qaralama» kimi yazılır, hər birini «Təsdiq» / «Arxiv» ilə yoxlayırsan.\n"
     "Konspekt + flashcard üçün: <link> 9-cu dərs konspekt\n\n"
+    "Tələbənin kodunu yoxlamaq üçün .py faylını göndər, başlıqda: yoxla <tapşırıq> <tələbənin adı>\n"
+    "/tapsiriqlar - kod tapşırıqlarının siyahısı\n\n"
     "/dersler - Notion-da hansı dərslərin sualı var\n"
     "/devet - tələbələr üçün qeydiyyat linki\n"
     "/istekler - təsdiq gözləyən tələbələr\n"
@@ -132,9 +137,10 @@ class State:
 
 class Bot:
     def __init__(self, config: BotConfig, telegram: TelegramAPI, service: QuizService, *, clock=time.time,
-                 drafts: DraftService | None = None) -> None:
+                 drafts: DraftService | None = None, checker: CodeChecker | None = None) -> None:
         self.config, self.telegram, self.service, self.clock = config, telegram, service, clock
         self.drafts = drafts
+        self.checker = checker
         self.state = State.load(config.state_path)
         self._last_watch = 0.0
 
@@ -147,8 +153,9 @@ class Bot:
         message = update.get("message") or {}
         chat_id = (message.get("chat") or {}).get("id")
         user_id = (message.get("from") or {}).get("id")
-        text = (message.get("text") or "").strip()
-        if chat_id is None or user_id is None or not text:
+        document = message.get("document")
+        text = (message.get("text") or message.get("caption") or "").strip()
+        if chat_id is None or user_id is None or not (text or document):
             return
         if (message.get("chat") or {}).get("type") in ("group", "supergroup"):
             # Qrupda bot yalnız elan edir; əmr qəbul etmir (ID-ni /id ilə deyir).
@@ -159,6 +166,9 @@ class Bot:
             # ID-ni demək lazımdır: müəllim onu .env-ə yazacaq. Başqa heç nə yox.
             logger.info("icazəsiz istifadəçi: %s", user_id)
             self.telegram.send_message(chat_id, f"Bu bot şəxsidir. Sənin Telegram ID-n: {user_id}")
+            return
+        if document:
+            self._check_document(chat_id, document, text)
             return
         try:
             answer = self.reply(chat_id, text)
@@ -173,6 +183,8 @@ class Bot:
             return HELP
         if command == "/id":
             return f"Telegram ID-n: {chat_id}"
+        if command in ("/tapsiriqlar", "/tapşırıqlar"):
+            return format_exercises()
         if command in ("/dersler", "/ders"):
             return format_lessons(self.service.sync())
         if command in ("/devet", "/dəvət"):
@@ -201,6 +213,26 @@ class Bot:
         self.state.last = {"session_id": launch.session_id, "title": launch.title}
         self.state.save(self.config.state_path)
         return self.service.format_launch(launch)
+
+    def _check_document(self, chat_id: int, document: dict, caption: str) -> None:
+        """Tələbənin `.py` faylı: Docker sandbox-da tapşırığın testləri ilə yoxlanır."""
+        if self.checker is None:
+            self.telegram.send_message(chat_id, "Kod yoxlayıcısı söndürülüb (CODE_CHECKER_ENABLED=true lazımdır).")
+            return
+        request = parse_check_request(caption)
+        if request is None:
+            self.telegram.send_message(chat_id, "Fayl üçün başlıqda yaz: yoxla <tapşırıq> <tələbənin adı>\n\n"
+                                       + format_exercises())
+            return
+        if not str(document.get("file_name") or "").lower().endswith(".py"):
+            self.telegram.send_message(chat_id, "Yalnız .py faylı qəbul olunur.")
+            return
+        try:
+            data = self.telegram.download_document(document["file_id"], MAX_FILE_BYTES)
+            self.telegram.send_message(chat_id, "Kod Docker-də yoxlanır…")
+            self.telegram.send_message(chat_id, self.checker.check(request, data))
+        except (CodeCheckError, TelegramError) as exc:
+            self.telegram.send_message(chat_id, str(exc))
 
     def _start_material(self, chat_id: int, request) -> str:
         if self.drafts is None:
@@ -545,4 +577,6 @@ def main() -> None:
     service = QuizService(client, chat_name=config.chat_name, site_url=config.site)
     notion = notion_config()
     drafts = DraftService(NotionClient(notion.token), notion) if notion else None
-    Bot(config, TelegramAPI(config.token), service, drafts=drafts).run_forever()
+    enabled = os.environ.get("CODE_CHECKER_ENABLED", "").split("#")[0].strip().lower() in ("1", "true", "yes")
+    checker = CodeChecker() if enabled else None
+    Bot(config, TelegramAPI(config.token), service, drafts=drafts, checker=checker).run_forever()
