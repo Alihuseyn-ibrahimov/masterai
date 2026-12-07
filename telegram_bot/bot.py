@@ -19,6 +19,7 @@ from server.notion_sync import NotionClient, notion_config
 from telegram_bot.codecheck import (
     CodeCheckError, CodeChecker, MAX_FILE_BYTES, format_exercises, parse_check_request,
 )
+from telegram_bot.exercise_source import ExerciseSource
 from telegram_bot.drafts import DraftError, DraftService, format_draft, page_text, page_title, parse_draft_request
 from telegram_bot.parse import parse_request
 from telegram_bot.reminders import format_group_reminder, format_reminder, parse_schedule, upcoming
@@ -184,7 +185,7 @@ class Bot:
         if command == "/id":
             return f"Telegram ID-n: {chat_id}"
         if command in ("/tapsiriqlar", "/tapşırıqlar"):
-            return format_exercises()
+            return format_exercises(self.checker.source if self.checker else None)
         if command in ("/dersler", "/ders"):
             return format_lessons(self.service.sync())
         if command in ("/devet", "/dəvət"):
@@ -222,7 +223,7 @@ class Bot:
         request = parse_check_request(caption)
         if request is None:
             self.telegram.send_message(chat_id, "Fayl üçün başlıqda yaz: yoxla <tapşırıq> <tələbənin adı>\n\n"
-                                       + format_exercises())
+                                       + format_exercises(self.checker.source))
             return
         if not str(document.get("file_name") or "").lower().endswith(".py"):
             self.telegram.send_message(chat_id, "Yalnız .py faylı qəbul olunur.")
@@ -578,5 +579,6 @@ def main() -> None:
     notion = notion_config()
     drafts = DraftService(NotionClient(notion.token), notion) if notion else None
     enabled = os.environ.get("CODE_CHECKER_ENABLED", "").split("#")[0].strip().lower() in ("1", "true", "yes")
-    checker = CodeChecker() if enabled else None
+    code_source = ExerciseSource(NotionClient(notion.token), source_id=os.environ.get("NOTION_CODE_DATA_SOURCE_ID", "").split("#")[0].strip()) if notion else ExerciseSource()
+    checker = CodeChecker(source=code_source) if enabled else None
     Bot(config, TelegramAPI(config.token), service, drafts=drafts, checker=checker).run_forever()
