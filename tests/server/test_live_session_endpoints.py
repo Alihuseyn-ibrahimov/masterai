@@ -132,6 +132,37 @@ class TestGetReport:
         assert r.status_code == 400
 
     @pytest.mark.asyncio
+    async def test_expired_active_session_is_closed_when_report_opened(self, env, monkeypatch):
+        """Server yenidən başlayanda fon taymeri itir və sessiya `active` qalır."""
+        qs = env["question_sets"].create(
+            subject="mentiq", title="A", material_kind="link", material_location="https://x.az",
+            created_by=env["teacher"]["id"],
+        )
+        env["question_sets"].add_question(
+            qs["id"],
+            MCQQuestion(question="Sual 1?", options=["A", "B", "C", "D", "E"], correct_index=0, explanation="izah"),
+        )
+        env["question_sets"].mark_ready(qs["id"])
+        session = env["live_sessions"].create_session(qs["id"])
+        manager = _NoopConnectionManager()
+        _, participant = await join_session(session["id"], "Əli", user_id=1, session_store=env["live_sessions"], connection_manager=manager)
+        await start_session(session["id"], session_store=env["live_sessions"], question_set_store=env["question_sets"], connection_manager=manager)
+        await record_answer(
+            session["id"], participant["id"], 0, chosen_index=0,
+            session_store=env["live_sessions"], question_set_store=env["question_sets"], connection_manager=manager,
+        )
+        assert env["live_sessions"].get(session["id"])["status"] == "active"
+
+        url = f"/live/sessions/{session['id']}/report"
+        assert env["client"].get(url, headers=_auth(env["teacher"])).status_code == 400  # vaxt bitməyib
+
+        monkeypatch.setattr("server.live_session_runner._time_expired", lambda s: True)
+        r = env["client"].get(url, headers=_auth(env["teacher"]))
+        assert r.status_code == 200
+        assert r.json()["rankings"][0]["score"] == 1
+        assert env["live_sessions"].get(session["id"])["status"] == "finished"
+
+    @pytest.mark.asyncio
     async def test_finished_session_returns_cached_report(self, env):
         qs = env["question_sets"].create(
             subject="mentiq", title="A", material_kind="link", material_location="https://x.az",

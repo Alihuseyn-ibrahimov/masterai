@@ -113,6 +113,7 @@ from .live_session_runner import LiveSessionError
 from .live_session_runner import NotCurrentQuestion as LiveNotCurrentQuestion
 from .live_session_runner import SessionTimeExpired as LiveSessionTimeExpired
 from .live_session_runner import compute_report as compute_live_report
+from .live_session_runner import finalize_if_expired as finalize_expired_live_session
 from .live_session_runner import join_session as join_live_session
 from .live_session_runner import record_answer as record_live_answer
 from .live_session_runner import request_next as request_next_live_question
@@ -4573,6 +4574,12 @@ def get_live_session_report(
         _session_course_id(session, chats, question_sets), user
     ):
         raise HTTPException(status_code=404, detail="Sessiya tapılmadı")
+    if session["status"] != "finished":
+        # Vaxtı bitib, amma server yenidən başladığı üçün bağlanmayıb: indi bağla.
+        if finalize_expired_live_session(
+            session_id, session_store=live_sessions, question_set_store=question_sets
+        ):
+            session = live_sessions.get(session_id)
     if session["status"] != "finished":
         raise HTTPException(status_code=400, detail="Sessiya hələ bitməyib")
 
