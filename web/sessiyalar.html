@@ -394,7 +394,9 @@
 
     function loadPastSessions() {
       request('/live/sessions?limit=50').then((rows) => {
-        const finished = rows.filter((row) => row.status === 'finished');
+        /* Bitməmiş (`active`) sessiya da göstərilir: server yenidən başlayanda
+           vaxtı bitmiş sessiya `active` qala bilir, nəticəni açanda server bağlayır. */
+        const finished = rows.filter((row) => row.status !== 'waiting');
         if (!finished.length) return;
         document.getElementById('pastCard').hidden = false;
         document.getElementById('pastList').replaceChildren(...finished.map((row) => {
@@ -403,7 +405,7 @@
           const label = document.createElement('span');
           label.className = 'text-sm';
           const when = formatWhen(row.created_at);
-          label.textContent = `${row.title} · ${when}`;
+          label.textContent = `${row.title} · ${when}${row.status === 'finished' ? '' : ' · gedir/bağlanmayıb'}`;
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'btn btn--secondary btn--sm';
@@ -412,7 +414,7 @@
           line.append(label, button);
           return line;
         }));
-      }).catch(() => {});
+      }).catch((error) => showError(`Keçmiş sessiyalar yüklənmədi: ${error.message}`));
     }
 
     /* ---- Sessiya ---- */

@@ -325,6 +325,27 @@ async def _finish_session_if_ready(
     return True
 
 
+def finalize_if_expired(session_id: int, *, session_store, question_set_store) -> bool:
+    """Vaxtı bitmiş, amma hələ `active` qalmış sessiyanı bağlayır (2026-12-08).
+
+    Bitirmə `watch_session_duration` fon tapşırığına bağlıdır, o isə proses
+    yaddaşındadır: sessiya gedərkən server yenidən başlasa (deploy), tapşırıq
+    itir və sessiya SONSUZA QƏDƏR `active` qalır - hesabat heç vaxt yazılmır.
+    Hesabata baxış bu yolla onu bağlayır (WebSocket yayımı yoxdur, kimsə qoşulu deyil)."""
+    session = session_store.get(session_id)
+    if session is None or session["status"] != "active" or not _time_expired(session):
+        return False
+    session_store.set_status(session_id, "finished")
+    report = compute_report(session_id, session_store=session_store, question_set_store=question_set_store)
+    session_store.save_report(session_id, json.dumps(report, ensure_ascii=False))
+    try:  # çağıran sinxron endpoint-dir (event loop yoxdur): birbaşa göndərilir
+        bank = question_set_store.get(session["question_set_id"]) or {}
+        sheet_export.export_session(session_id, bank.get("title") or f"Sessiya {session_id}", report)
+    except Exception:  # noqa: BLE001 - hesabatın açılmasına mane olmamalıdır
+        logger.exception("sheet_export başlamadı")
+    return True
+
+
 async def request_next(
     session_id: int, participant_id: int, *, session_store, question_set_store, connection_manager
 ) -> None:

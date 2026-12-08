@@ -2076,3 +2076,9 @@ Real hadisə: müəllim quiz keçirdi (17 tələbə), səhifəni bağlayandan so
 (`report_json`) idi, amma yalnız bitdiyi anda host konsolunda görünürdü; bitmiş sessiyanın host WebSocket-i rədd olunur.
 İndi `sessiyalar.html`-də «Keçmiş sessiyalar» (`GET /live/sessions` → «Nəticələr» → `GET .../report`: sıralama, sual-sual
 təhlil, çətinlik), `?sessionId=` bitmiş sessiyaya düşəndə də nəticəni göstərir.
+
+**Server yenidən başlayanda sessiya `active` qala bilir (2026-12-08).** Sessiyanı vaxt bitəndə bağlayan `watch_session_duration`
+fon tapşırığı proses yaddaşındadır: sessiya gedərkən deploy olsa, sessiya SONSUZA QƏDƏR `active` qalır, hesabat yazılmır
+(nəticə saytda, Sheet-də və botda yoxdur). İndi `GET /live/sessions/{id}/report` vaxtı bitmiş `active` sessiyanı özü bağlayır
+(`live_session_runner.finalize_if_expired`: hesabat + Sheet), «Keçmiş sessiyalar» bitməmişləri də göstərir.
+
