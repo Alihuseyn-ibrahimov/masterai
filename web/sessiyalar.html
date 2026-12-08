@@ -56,6 +56,31 @@
       </p>
     </div>
     <div id="setList"></div>
+
+    <!-- Keçmiş sessiyalar (2026-12-08): bitmiş sessiyanın nəticəsi əvvəl YALNIZ
+         bitdiyi anda konsolda görünürdü, səhifə bağlanandan sonra heç yerdən
+         açılmırdı. Hesabat bazada saxlanır (`report_json`) - burada göstərilir. -->
+    <div class="card stack" id="pastCard" hidden>
+      <h4>Keçmiş sessiyalar</h4>
+      <div class="stack stack--tight" id="pastList"></div>
+    </div>
+  </section>
+
+  <section class="stack" id="reportSection" hidden>
+    <div class="section-header">
+      <h1 id="reportTitle">Sessiya nəticəsi</h1>
+      <div class="page-actions">
+        <a class="btn btn--secondary btn--sm" href="sessiyalar.html">← Sessiyalar</a>
+      </div>
+    </div>
+    <div class="card stack">
+      <p class="text-sm text-muted" id="reportMeta"></p>
+      <div id="reportBoard"></div>
+    </div>
+    <div class="card stack" id="reportQuestionsCard" hidden>
+      <h4>Sual-sual təhlil</h4>
+      <div class="stack stack--tight" id="reportQuestions"></div>
+    </div>
   </section>
 
   <section class="stack" id="sessionSection" hidden>
@@ -290,11 +315,19 @@
       .then(() => {
         if (Number.isInteger(requestedSessionId) && requestedSessionId > 0) {
           // Açıq sessiyanın konsoluna qayıdış - yenidən yaratmadan.
-          pickSection.hidden = true;
-          sessionSection.hidden = false;
-          openConsole(requestedSessionId, requestedChatId);
+          // Sessiya artıq bitibsə konsol açılmır (WebSocket rədd edir) -
+          // əvəzinə saxlanmış nəticə göstərilir.
+          request(`/live/sessions/${requestedSessionId}/report`).then(
+            () => showPastReport(requestedSessionId, `Sessiya #${requestedSessionId}`, ''),
+            () => {
+              pickSection.hidden = true;
+              sessionSection.hidden = false;
+              openConsole(requestedSessionId, requestedChatId);
+            },
+          );
           return;
         }
+        loadPastSessions();
         loadInto(setList, () => request('/live/question-sets'), (container, sets) => {
           renderSets(container, sets);
           if (Number.isInteger(requestedSetId) && requestedSetId > 0) {
@@ -307,6 +340,80 @@
           }
         });
       });
+
+    /* ---- Keçmiş sessiyalar ---- */
+
+    function formatWhen(iso) {
+      const date = new Date(String(iso).endsWith('Z') ? iso : `${iso}Z`);
+      if (Number.isNaN(date.getTime())) return String(iso);
+      return date.toLocaleString('az-AZ', {
+        timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    async function showPastReport(sessionId, title, when) {
+      pickSection.hidden = true;
+      sessionSection.hidden = true;
+      document.getElementById('reportSection').hidden = false;
+      document.getElementById('reportTitle').textContent = title;
+      document.getElementById('reportMeta').textContent = when ? `Keçirilib: ${when}` : '';
+      const board = document.getElementById('reportBoard');
+      board.textContent = 'Yüklənir…';
+      try {
+        const report = await request(`/live/sessions/${sessionId}/report`);
+        const total = report.total_questions;
+        const rows = report.rankings || [];
+        document.getElementById('reportMeta').textContent =
+          `${when ? `Keçirilib: ${when} · ` : ''}${rows.length} iştirakçı · ${total} sual`;
+        renderLeaderboard(rows, board, total);
+        const list = document.getElementById('reportQuestions');
+        list.replaceChildren(...(report.per_question || []).map((q) => {
+          const line = document.createElement('div');
+          line.className = 'row row--between';
+          const text = document.createElement('span');
+          text.className = 'text-sm';
+          text.textContent = `${q.index + 1}. ${q.question}`;
+          const stat = document.createElement('span');
+          stat.className = 'text-sm text-muted';
+          stat.textContent = `${q.correct_count}/${q.total_answers} düzgün`;
+          line.append(text, stat);
+          return line;
+        }));
+        document.getElementById('reportQuestionsCard').hidden = !(report.per_question || []).length;
+        if (hasLevelStats(report.by_difficulty)) {
+          board.after(renderDifficultyStats(report.by_difficulty));
+        }
+      } catch (error) {
+        board.textContent = '';
+        showError(error.message);
+        document.getElementById('pickSection').hidden = false;
+        document.getElementById('reportSection').hidden = true;
+      }
+    }
+
+    function loadPastSessions() {
+      request('/live/sessions?limit=50').then((rows) => {
+        const finished = rows.filter((row) => row.status === 'finished');
+        if (!finished.length) return;
+        document.getElementById('pastCard').hidden = false;
+        document.getElementById('pastList').replaceChildren(...finished.map((row) => {
+          const line = document.createElement('div');
+          line.className = 'row row--between';
+          const label = document.createElement('span');
+          label.className = 'text-sm';
+          const when = formatWhen(row.created_at);
+          label.textContent = `${row.title} · ${when}`;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn--secondary btn--sm';
+          button.textContent = 'Nəticələr';
+          button.addEventListener('click', () => showPastReport(row.id, row.title, when));
+          line.append(label, button);
+          return line;
+        }));
+      }).catch(() => {});
+    }
 
     /* ---- Sessiya ---- */
 
@@ -387,8 +494,7 @@
       container.append(list);
     }
 
-    function renderLeaderboard(rows) {
-      const container = document.getElementById('leaderboard');
+    function renderLeaderboard(rows, container = document.getElementById('leaderboard'), total = null) {
       container.innerHTML = '';
       if (!rows || !rows.length) {
         container.innerHTML = '<p class="text-sm text-muted">Nəticə yoxdur.</p>';
@@ -404,7 +510,8 @@
         name.textContent = `${index + 1}. ${row.display_name || `İştirakçı #${row.participant_id}`}`;
         const score = document.createElement('span');
         score.className = 'text-sm';
-        score.textContent = `${row.correct_count ?? row.score ?? 0} düzgün`;
+        const points = row.correct_count ?? row.score ?? 0;
+        score.textContent = total ? `${points} / ${total} düzgün` : `${points} düzgün`;
         line.append(name, score);
         list.append(line);
       });
