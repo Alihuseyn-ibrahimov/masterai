@@ -44,6 +44,13 @@
       <span class="section-header__hint">Sinfi və hazır sual bankını seçin - tələbələr çatdan bir toxunuşla qoşulur</span>
     </div>
     <div class="notice notice--danger" id="errorBox" role="alert" hidden></div>
+    <!-- Keçmiş sessiyalar (2026-12-08): bitmiş sessiyanın nəticəsi əvvəl YALNIZ
+         bitdiyi anda konsolda görünürdü, səhifə bağlanandan sonra heç yerdən
+         açılmırdı. Hesabat bazada saxlanır (`report_json`) - burada göstərilir. -->
+    <div class="card stack" id="pastCard" hidden>
+      <h4>Keçmiş sessiyalar</h4>
+      <div class="stack stack--tight" id="pastList"></div>
+    </div>
     <!-- Sessiya artıq bir SİNFƏ bağlıdır: «hansı sinif» sualı çat
          üzvlüyü ilə cavablanır, tələbə heç nə yazmır. -->
     <div class="card stack stack--tight">
@@ -57,13 +64,6 @@
     </div>
     <div id="setList"></div>
 
-    <!-- Keçmiş sessiyalar (2026-12-08): bitmiş sessiyanın nəticəsi əvvəl YALNIZ
-         bitdiyi anda konsolda görünürdü, səhifə bağlanandan sonra heç yerdən
-         açılmırdı. Hesabat bazada saxlanır (`report_json`) - burada göstərilir. -->
-    <div class="card stack" id="pastCard" hidden>
-      <h4>Keçmiş sessiyalar</h4>
-      <div class="stack stack--tight" id="pastList"></div>
-    </div>
   </section>
 
   <section class="stack" id="reportSection" hidden>
