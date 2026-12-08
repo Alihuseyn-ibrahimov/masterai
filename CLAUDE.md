@@ -2069,3 +2069,10 @@ hər bazanın surətini `/var/backups/masterai/before-keep-only-*`-a alıb qalan
 onlara bağlı dərs/tapşırıq/sessiya/mesaj/ödənişi silir. Birbaşa çatlar, hesablar, xərclər qalır;
 konspekt dərcdən çıxır, silinmir. Banklar yalnız `--delete-banks` (saxlanan qrupda işlənməyənlər)
 və ya `--delete-bank-ids` ilə silinir. Ad bir qrupa uyğun gəlməsə heç nə etmir.
+
+## Keçmiş sessiyaların nəticəsi saytda (2026-12-08)
+
+Real hadisə: müəllim quiz keçirdi (17 tələbə), səhifəni bağlayandan sonra nəticəni saytda tapa bilmədi. Hesabat bazada
+(`report_json`) idi, amma yalnız bitdiyi anda host konsolunda görünürdü; bitmiş sessiyanın host WebSocket-i rədd olunur.
+İndi `sessiyalar.html`-də «Keçmiş sessiyalar» (`GET /live/sessions` → «Nəticələr» → `GET .../report`: sıralama, sual-sual
+təhlil, çətinlik), `?sessionId=` bitmiş sessiyaya düşəndə də nəticəni göstərir.
