@@ -1,0 +1,5 @@
+# Cloudflare keş qaydaları (nginx-masterai.conf-dakı qaydaların surəti).
+# HTML/CSS/JS üçün Cloudflare-in defoltu onsuz da «hər dəfə soruş»dur
+# (max-age=0, must-revalidate) - deploy dərhal çatır. Şriftlər dəyişmir.
+/assets/fonts/*
+  Cache-Control: public, max-age=2592000

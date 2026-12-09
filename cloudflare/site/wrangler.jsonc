@@ -1,0 +1,17 @@
+// MasterAI statik saytı (bax deploy/CLOUDFLARE.md, Mərhələ 1).
+//
+// Deploy: `npx wrangler deploy` (bu qovluqdan) və ya GitHub Actions
+// (`.github/workflows/deploy-web.yml`). Domen (`masterai.prdostu.com`)
+// Cloudflare panelində «Custom Domains»-dən bağlanır: ilk deploy
+// workers.dev ünvanına gedir ki, DNS dəyişmədən əvvəl yoxlanılsın.
+{
+  "name": "masterai-web",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../web",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}

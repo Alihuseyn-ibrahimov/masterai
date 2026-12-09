@@ -1,0 +1,51 @@
+name: deploy-web
+
+# Statik sayt (web/) Cloudflare-ə (bax deploy/CLOUDFLARE.md, Mərhələ 1).
+# Repo secret-ləri CLOUDFLARE_API_TOKEN və CLOUDFLARE_ACCOUNT_ID yoxdursa
+# iş heç nə etmədən keçir - açarlar qoyulana qədər main qırmızı olmur.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "cloudflare/site/**"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Açarlar yoxdursa keç
+        id: keys
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare açarları yoxdur, deploy keçildi."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          node-version: "22"
+
+      - name: JS testləri (deploy-dan əvvəl)
+        if: steps.keys.outputs.ready == 'true'
+        run: node --test web/tests/*.test.js
+
+      - name: Deploy
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: cloudflare/site
+        run: npx --yes wrangler@4 deploy
