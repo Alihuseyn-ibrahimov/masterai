@@ -8,9 +8,9 @@ materialını (sayt linki, PDF, şəkil) yükləyir → AI ondan MCQ test sualla
 — DigitalOcean VPS-də (HTTPS, systemd, nginx). Backend + statik sayt, hər
 ikisi deploy olunub.
 
-**Test dəsti: 2874 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 441 Node testi** (`masterai/` daxilində vahid
+**Test dəsti: 2917 pytest (Docker sandbox-un 4 testi daxil; torch, CrewAI, AutoGen və NeMo testləri öz mühitlərində, burada keçilir; tesseract-sız sandbox-da lövhə OCR testi düşür) + 447 Node testi** (`masterai/` daxilində vahid
 run: `.venv/bin/python -m pytest -q`, JS üçün `node --test web/tests/*.test.js`).
-Rəqəm 2026-12-06-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
+Rəqəm 2026-12-09-da yoxlanılıb — bu sətir köhnələndə YENİLƏ, köhnə rəqəm
 sənədə etibarı azaldır (əvvəl burada aylarla "263 test" yazılı qalmışdı).
 
 Uc-uca real axın təsdiqlənib: qeydiyyat → qrup çatı → mesajlaşma (WS) →
@@ -2082,3 +2082,11 @@ fon tapşırığı proses yaddaşındadır: sessiya gedərkən deploy olsa, sess
 (nəticə saytda, Sheet-də və botda yoxdur). İndi `GET /live/sessions/{id}/report` vaxtı bitmiş `active` sessiyanı özü bağlayır
 (`live_session_runner.finalize_if_expired`: hesabat + Sheet), «Keçmiş sessiyalar» bitməmişləri də göstərir.
 
+
+## Cloudflare-ə keçid (2026-12-09-dan)
+
+İki kəsintidən sonra (droplet silindi, sonra əlçatmaz oldu) istifadəçi DigitalOcean-dan tam çıxmağı istədi.
+Plan: https://claude.ai/artifact/5Rx9Ln677kpWoqTgjDDNP1. Seçim: backend YENİDƏN YAZILMIR - eyni FastAPI
+Cloudflare Containers-də, SQLite Litestream ilə R2-yə, Chrome → Browser Rendering. Addımlar: `deploy/CLOUDFLARE.md`.
+**Mərhələ 1:** sayt Workers Static Assets-dədir (`cloudflare/site/`), `html_handling: "none"` QƏSDƏNDİR (defolt
+`.html`-i atır, `nav.js`/`page-shell.js`/`license.js` isə fayl adına baxır). API `api.masterai.prdostu.com`-dadır.
